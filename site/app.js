@@ -171,7 +171,7 @@ document.addEventListener("click",async e=>{const t=e.target;if(!(t instanceof E
 document.addEventListener("change",async e=>{const t=e.target;if(t&&t.dataset&&t.dataset.tr){try{await (await claude.use("team")).setRole(t.dataset.tr,t.value);notify("Role updated.")}catch(err){notify(err.message);paintTeam()}}});
 // paintTeam is called explicitly by render() when the settings view is active.
 function vSettings(){
- return`${accessCard()}${companyCard()}${ADM?weeklyCard()+backupCard()+importCard()+ciCard()+plImportCard():""}`;
+ return`${accessCard()}${companyCard()}${ADM?weeklyCard()+backupCard()+importCard()+ciCard()+plImportCard()+xoCard():""}`;
 }
 function detail(i,keep){if(!keep)endEdit();
  const o=$("#dlg"),s=st(i),c=S.councils.find(x=>x.id===i.councilId);
@@ -536,6 +536,7 @@ function help(){
  <li><b>Sent in error?</b> <b>Cancel invoice</b>. The number is kept for the audit trail. Invoices with money received can't be cancelled — use a credit note instead.</li>
  <li><b>Agreed reduction?</b> Use <b>Credit note</b>: enter the amount and the reason. It gets its own number (CN001, CN002…) and a <b>Download PDF</b> button, so you can send the council a proper credit note.</li></ul>`],
  ["reports","12. Dashboard, reports and exports",`<ul><li><b>Dashboard</b> shows what's still to collect, what's overdue, money remitted but not banked, ageing, totals by council and a data check.</li>
+ <li><b>Starting Xero</b>: Settings → <b>Xero opening balance</b> lists every invoice dated before the Xero start date that was still unpaid at the close of the day before, for the amount then owed. <b>Download Xero file</b> and import it in Xero (Business → Invoices → Import). The total shown should match Xero's opening Accounts Receivable.</li>
  <li><b>Invoices raised outside the portal</b>: Settings → <b>Import invoices from a CSV file</b>. Choose the file, check the council and placement for each invoice in the preview (a ✓ marks the portal's suggestion; “name differs — check” means it was matched by initials), then click Import. Numbers already in the portal are skipped; if a number appears twice in the file, the later row is used. A council that isn't in the portal yet must be added on the Councils tab first.</li>
  <li><b>Invoices</b> tab: search by number, customer or PO, and filter by status or council. <b>Export CSV</b> downloads the list for Excel.</li>
  <li><b>Activity log</b> (Editors): every change saved in the portal, who made it and when.</li></ul>`],
@@ -1110,3 +1111,33 @@ function dlgNote(){if($("#dchg"))return;const f=$("#form");if(f)f.insertAdjacent
 // Typing in a box on the page: hold background redraws until the box is left, then catch up.
 function typingIn(){const a=document.activeElement,m=$("#main");return!!(a&&m&&m.contains(a)&&(a.tagName==="TEXTAREA"||(a.tagName==="INPUT"&&!["checkbox","radio","file","button","submit"].includes(a.type))))}
 function deferRender(){if(deferRender.on)return;deferRender.on=1;const a=document.activeElement;a.addEventListener("blur",()=>setTimeout(()=>{if(!deferRender.on)return;deferRender.on=0;render(1)},400),{once:true})}
+
+/* ---------- Xero opening balance export ----------
+   Lists every invoice issued before the Xero start date that was still unpaid at the close of the day before,
+   with only the amount then owed, in Xero's sales-invoice import layout (Business → Invoices → Import).
+   Payments and credits dated on/after the start date are ignored, so the file is the same whenever it is made. */
+let XO={start:"2027-01-01"};
+const XO_ACC="200",XO_TAX="No VAT";
+const dmy=d=>d?d.slice(8,10)+"/"+d.slice(5,7)+"/"+d.slice(0,4):"";
+const sumBefore=(L,d)=>r2((L||[]).filter(x=>(x.date||"")<d).reduce((t,x)=>t+(+x.amount||0),0));
+const balAt=(i,d)=>Math.max(0,r2(tot(i)-sumBefore(i.payments,d)-sumBefore(i.adjustments,d)));
+function xoRows(){const d=XO.start,pre=S.invoices.filter(i=>(i.invoiceDate||"")<d);
+ const use=pre.filter(i=>!["Draft","Approved","Cancelled"].includes(i.status)&&tot(i)>.005).map(i=>({i,owed:balAt(i,d)})).filter(r=>r.owed>.005).sort((a,b)=>cn(a.i.councilId).localeCompare(cn(b.i.councilId))||a.i.invoiceDate.localeCompare(b.i.invoiceDate)||String(a.i.number).localeCompare(String(b.i.number)));
+ const notSent=pre.filter(i=>["Draft","Approved"].includes(i.status));
+ return{use,notSent,total:r2(use.reduce((t,r)=>t+r.owed,0))}}
+function xoCard(){if(!ADM)return"";const{use,notSent,total}=xoRows(),by={};use.forEach(r=>{const k=cn(r.i.councilId);by[k]=by[k]||{n:0,t:0};by[k].n++;by[k].t=r2(by[k].t+r.owed)});
+ return`<div class="c" id="xo"><h2>Xero opening balance</h2><p class="m" style="margin-top:0">What councils owed at the close of the day before you start Xero — one line per unpaid invoice, for the amount still owed then. Download it and import it in Xero: <b>Business → Invoices → Import</b>. It uses account <b>${XO_ACC} – Sales</b> and <b>${XO_TAX}</b>, and keeps each invoice's own number, date and due date, so January payments match the right invoice.</p>
+ <div class="g f"><div><label for="xo-d">Xero start date</label><input type="date" id="xo-d" value="${esc(XO.start)}"></div><div style="align-self:end"><button class="p" data-a="xodl" ${use.length?"":"disabled"}>Download Xero file (${use.length} invoice${use.length===1?"":"s"}, ${P(total)})</button></div></div>
+ <p style="margin:10px 0 4px">Owed at the close of <b>${fd(addD(XO.start,-1))}</b>: <b class="mono">${P(total)}</b> — check this matches Xero's opening “Accounts Receivable” after the import. Payments and credits dated ${fd(XO.start)} or later are not taken off.</p>
+ ${use.length?`<table class="ht"><tr><th>Council</th><th>Invoices</th><th style="text-align:right">Owed</th></tr>${Object.entries(by).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v.n}</td><td style="text-align:right" class="mono">${P(v.t)}</td></tr>`).join("")}</table>`:'<p class="m">Nothing was owed before that date.</p>'}
+ ${notSent.length?`<details><summary class="r">${notSent.length} invoice${notSent.length===1?" is":"s are"} still Draft or Approved, dated before ${fd(XO.start)} — not included</summary><p class="m" style="margin:6px 0">If any of these were actually sent to the council, open it and click <b>Mark sent</b>, then come back here.</p>${notSent.map(i=>`<div><small><b class="mono">${esc(i.number)}</b> · ${esc(cn(i.councilId))} · ${esc(i.status)} · ${P(tot(i))}</small></div>`).join("")}</details>`:""}</div>`}
+const XO_H=["*ContactName","EmailAddress","POAddressLine1","POAddressLine2","POAddressLine3","POAddressLine4","POCity","PORegion","POPostalCode","POCountry","*InvoiceNumber","Reference","*InvoiceDate","*DueDate","Total","InventoryItemCode","*Description","*Quantity","*UnitAmount","Discount","*AccountCode","*TaxType","TaxAmount","TrackingName1","TrackingOption1","TrackingName2","TrackingOption2","Currency","BrandingTheme"];
+function xoCsv(){const{use}=xoRows(),q=v=>{v=String(v??"");return/[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+ const rows=use.map(({i,owed})=>{const c=S.councils.find(x=>x.id===i.councilId)||{},part=owed<tot(i)-.005;
+  const desc=`Opening balance — ${i.customer||""}, ${i.period?mn(i.period):""}${part?` (remaining ${P(owed)} of ${P(tot(i))})`:""}`;
+  return[cn(i.councilId),c.email||"",String(c.address||"").replace(/\s+/g," ").trim(),"","","","","","","",i.number,i.po||i.ref||"",dmy(i.invoiceDate),dmy(i.dueDate||i.invoiceDate),"","",desc,1,owed.toFixed(2),"",XO_ACC,XO_TAX,"","","","","","GBP",""]});
+ return[XO_H,...rows].map(r=>r.map(q).join(",")).join("\r\n")+"\r\n"}
+document.addEventListener("change",e=>{if(e.target.id==="xo-d"&&e.target.value){XO.start=e.target.value;render()}});
+document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest('[data-a="xodl"]');if(!t)return;
+ const d=await claude.use("downloads");if(!d)return notify("Download isn't available in this view.");
+ await d.save({filename:"xero-opening-invoices-"+addD(XO.start,-1)+".csv",data:xoCsv()});notify("Saved. In Xero: Business → Invoices → Import, then choose this file.")});
