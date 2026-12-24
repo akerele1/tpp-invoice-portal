@@ -181,7 +181,7 @@
   function addSignOut() {
     var w = document.getElementById("who"); if (!w) return;
     w.textContent = me.name + " · " + role;
-    var b = document.createElement("button"); b.textContent = "Sign out"; b.style.cssText = "margin-left:8px;background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5)"; b.onclick = signOut;
+    var b = document.createElement("button"); b.id = "signout"; b.textContent = "Sign out"; b.onclick = signOut;
     w.insertAdjacentElement("afterend", b);
   }
 
