@@ -35,7 +35,7 @@ async function init(){
  try{const c=await claude.use("db");db=c;}catch(e){}
  if(!db){$("#main").innerHTML='<p class="warn">Could not connect to the database.</p>';return}
  const u=await claude.use("user");canW=u?(await u.can("data.write"))!==false:true;ADM=u?!!(await u.canEdit()):true;SA=u&&u.isAdmin?!!(await u.isAdmin()):false;try{const m=await u.me();ME={name:(m.name||"").trim()||"Someone",email:m.email||null}}catch(e){}setInterval(()=>{paintLk()},5000);
- ["councils","placements","invoices"].forEach(sub);db.doc("settings/main").onSnapshot(x=>{if(dataIn("settings",x.exists?x.data():{}))dataChanged()});
+ ["councils","placements","invoices"].forEach(sub);subXero();db.doc("settings/main").onSnapshot(x=>{if(dataIn("settings",x.exists?x.data():{}))dataChanged()});
  setTimeout(()=>{if(!ready.invoices)render()},10000);
 }
 const save=async i=>{const exp=i.rev||0,{id,...d}=i;d.history=[...(d.history||[])];
@@ -50,7 +50,7 @@ function render(bg){if(bg&&(editC||editP))return;if(bg&&typingIn())return deferR
  $("#nav").innerHTML=[["dash","Dashboard"],["inv","Invoices"],["batch","Raise invoices"],["councils","Councils"],["placements","Placements"],["settings","Settings"],["auto","Automation"],...(ADM?[["activity","Activity log"]]:[]),["help","How to use"]].map(([k,l])=>`<button class="${view===k?"on":""}" data-v="${k}">${l}${k==="inv"&&S.invoices.some(i=>st(i)==="Overdue")?" ●":""}</button>`).join("");
  const m=$("#main");
  m.innerHTML=(!ADM&&["councils","placements","settings"].includes(view)?'<p class="warn">Only editors can change this page. Ask the owner to give you Editor access.</p>':"")+(canW?"":'<p class="warn">You have read-only access.</p>')+({dash,inv,batch,councils:vCouncils,placements:vPlacements,settings:vSettings,auto,help,activity}[view])();
- if(view==="settings"){paintTeam();paintWeekly()}
+ if(view==="settings"){paintTeam();paintWeekly();paintXero()}
  const o=$("#dlg");if(view==="batch"&&RM==="single")calcR();if(pendingOpen){const pi=S.invoices.find(x=>x.id===pendingOpen);if(pi){pendingOpen=null;detail(pi)}}if(o.open&&o.dataset.id&&!E){const i=S.invoices.find(x=>x.id===o.dataset.id);if(i&&!o.dataset.busy&&JSON.stringify(i)!==o.dataset.sig){if(dlgBusy())dlgNote();else{const sc=o.scrollTop;detail(i,true);o.scrollTop=sc}}}
  paintWho();if(snap)uiRestore($("#main"),snap)
 }
@@ -172,7 +172,7 @@ document.addEventListener("click",async e=>{const t=e.target;if(!(t instanceof E
 document.addEventListener("change",async e=>{const t=e.target;if(t&&t.dataset&&t.dataset.tr){try{await (await claude.use("team")).setRole(t.dataset.tr,t.value);notify("Role updated.")}catch(err){notify(err.message);paintTeam()}}});
 // paintTeam is called explicitly by render() when the settings view is active.
 function vSettings(){
- return`${accessCard()}${companyCard()}${ADM?weeklyCard()+backupCard()+importCard()+ciCard()+plImportCard()+xoCard():""}`;
+ return`${accessCard()}${companyCard()}${ADM?weeklyCard()+xeroCard()+backupCard()+importCard()+ciCard()+plImportCard()+xoCard():""}`;
 }
 function detail(i,keep){if(!keep)endEdit();
  const o=$("#dlg"),s=st(i),c=S.councils.find(x=>x.id===i.councilId);
@@ -183,7 +183,7 @@ function detail(i,keep){if(!keep)endEdit();
  o.innerHTML=`<div class="dh"><div style="flex:1"><small class="mono">${esc(i.number)}${i.example?" · EXAMPLE":""}</small><h2 style="margin:0">${esc(i.customer)} · ${esc(cn(i.councilId))}</h2><small>${mn(i.period)} · invoice ${fd(i.invoiceDate)} · due ${fd(i.dueDate)}</small></div><span class="tag ${s}">${s}</span><button data-a="x">✕</button></div>
  <div id="lkb"></div><div class="g k" style="margin:12px 0">${[["Total",tot(i)],["Remitted",rem(i)],["In bank",paid(i)],["Balance",bal(i)]].map(([l,v])=>`<div class="c" style="margin:0;padding:10px"><small>${l}</small><div class="mono"><b>${P(v)}</b></div></div>`).join("")}</div>
  ${awaiting(i)>0&&open(i)?`<div class="warn">${P(awaiting(i))} remitted but not yet in the bank.</div>`:""}${chase?`<div class="warn">${chase}</div>`:""}${detailExtras(i)}
- ${s==="Invalid"?'<div class="warn">This invoice is invalid: its total is £0 or less. Use Edit invoice to fix the lines, or cancel it.</div>':""}${xdoc(i)}
+ ${s==="Invalid"?'<div class="warn">This invoice is invalid: its total is £0 or less. Use Edit invoice to fix the lines, or cancel it.</div>':""}${xdoc(i)}<div id="xst">${xLine(i)}</div>
  <div style="display:flex;gap:6px;flex-wrap:wrap;margin:12px 0">${i.status==="Draft"?act("appr","Approve"):""}${["Draft","Approved"].includes(i.status)?act("sent","Mark sent"):""}${open(i)||s==="Overdue"?act("remit","Record remittance")+act("pay","Record bank payment")+act("cred","Credit note"):""}${s!=="Cancelled"?act("edit","Edit invoice"):""}<button data-a="dlpdf">Download PDF</button>${act("prt","Printable invoice")}${act("chs","Log chase")}${act("fup","Note / follow-up")}${!["Disputed","Cancelled","Paid"].includes(s)?act("disp","Dispute"):i.status==="Disputed"?act("undisp","Resolve dispute"):""}${s!=="Cancelled"&&paid(i)===0?act("canc","Cancel invoice"):""}${(i.status==="Draft"&&ADM)||SA?act("deldraft",i.status==="Draft"?"Delete draft":"Delete invoice"):""}</div>
  <div id="form"></div><h2 style="margin-top:14px">History</h2>${[...(i.history||[]),...(i.chases||[]).map(c=>({d:c.date,t:"Chased: "+c.note}))].sort((a,b)=>b.d.localeCompare(a.d)).map(h=>`<div><small>${fd(h.d)}</small> ${esc(h.t)}</div>`).join("")}`;
  if(!o.open)o.showModal();watchLock(i.id);paintLk();
@@ -294,7 +294,7 @@ document.addEventListener("change",e=>{const t=e.target;if(!R||view!=="batch"||R
  if(k==="placementId"){R.auto=false;R.numTouched=false;R.dueTouched=false;if(!t.value){R.customer="";R.initials=""}}
  if(k==="period"||k==="placementId"){R.fromTouched=false;R.toTouched=false}R.calcTouched=false;if(k==="period"){R.dueTouched=false;R.numTouched=false;R.advance=false}
  rAuto();render()});
-async function upd(fn,msg){const o=$("#dlg"),i=S.invoices.find(x=>x.id===o.dataset.id);if(!i)return;const n=structuredClone(i);fn(n);log(n,msg);try{await save(n);const f=$("#form");if(f)f.innerHTML="";o.dataset.sig="";return true}catch(e){notify("Could not save: "+e.message);return false}}
+async function upd(fn,msg){const o=$("#dlg"),i=S.invoices.find(x=>x.id===o.dataset.id);if(!i)return;const n=structuredClone(i);fn(n);log(n,msg);try{await save(n);const f=$("#form");if(f)f.innerHTML="";o.dataset.sig="";xNudge();return true}catch(e){notify("Could not save: "+e.message);return false}}
 
 const xm=x=>(x<0?"-":"")+Math.abs(+x||0).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
 function addrLines(c){const ap=String(c&&c.address||"").split(/,\s*/).filter(Boolean);return ap.length>=3?[...ap.slice(0,-3),ap.slice(-3,-1).join(", ")+" "+ap[ap.length-1]]:ap}
@@ -320,7 +320,7 @@ function auto(){
  const pl=S.placements,ok=(a,b)=>b?Math.round(a/b*100):100,t=S.settings||{};
  const R=[["Bank details saved",t.acct&&t.sort?1:0,1,"settings"],["Councils with an invoice email",S.councils.filter(c=>c.email).length,S.councils.length,"councils"],["Placements with a weekly rate",pl.filter(p=>p.weekly>0).length,pl.length,"placements"],["Placements with credit days",pl.filter(p=>(p.terms??S.councils.find(c=>c.id===p.councilId)?.terms??15)>=0).length,pl.length,"placements"]];
  const ph=[["1","Finish the data (now)","Add every council (address, invoice email, finance contact) and every placement (weekly rate, start date, credit days) on the Councils and Placements tabs. Automation can only be as good as these fields.","Live"],
- ["2","Xero sync","Create the approved invoice as a Xero draft and read payment status back. Needs a Xero developer app (OAuth), run from a workflow tool such as n8n or Make — a hosted page can't hold Xero credentials safely. Xero stays the source of the PDF.","Next"],
+ ["2","Xero sync","Part 1 (built): approved and sent invoices dated from the Xero start date go to Xero automatically, through a Custom Connection run on the server — set up under Settings → Xero connection. Part 2 (next): payments matched in Xero come back to the portal every hour.","Live"],
  ["3","Email sending and chasing","A scheduled workflow emails approved invoices to each council's invoices address, then chases on your tracker's rhythm: 3 days before due, then 1, 7 and 14 days overdue (escalate at 14). Portal-only councils stay manual.","Planned"],
  ["4","Remittance reading","Read remittance emails and match them to invoice numbers; flag short payments (the tracker's Diff. Amount). Bank payment stays a separate confirmation — a remittance never means paid.","Planned"]];
  return`<div class="c"><h2>How your tracker maps to this portal</h2><p class="m">Due date = invoice date + the customer's <i>Credit Side</i> days (15 for most). Diff = invoice − remittance + adjustment. Status = Due / Overdue / Clear. The portal does the same, per placement, and adds ageing and a history.</p></div>
@@ -538,6 +538,7 @@ function help(){
  <li><b>Agreed reduction?</b> Use <b>Credit note</b>: enter the amount and the reason. It gets its own number (CN001, CN002…) and a <b>Download PDF</b> button, so you can send the council a proper credit note.</li></ul>`],
  ["reports","12. Dashboard, reports and exports",`<ul><li><b>Dashboard</b> shows what's still to collect, what's overdue, money remitted but not banked, ageing, totals by council and a data check.</li>
  <li><b>Starting Xero</b>: Settings → <b>Xero opening balance</b> lists every invoice dated before the Xero start date that was still unpaid at the close of the day before, for the amount then owed. <b>Download Xero file</b> and import it in Xero (Business → Invoices → Import). The total shown should match Xero's opening Accounts Receivable.</li>
+ <li><b>Sending invoices to Xero</b>: Settings → <b>Xero connection</b>. When it's On, each invoice dated from the start date goes to Xero by itself once it's <b>Approved</b> or Sent (within a few seconds, and the server checks again every hour). The invoice shows <b>✓ in Xero</b>. Editing it here updates Xero; cancelling it voids it in Xero. If Xero refuses one (for example because it already has a payment in Xero), the invoice shows why, with <b>Try again</b>. Payments are still recorded here by hand until part 2.</li>
  <li><b>Invoices raised outside the portal</b>: Settings → <b>Import invoices from a CSV file</b>. Choose the file, check the council and placement for each invoice in the preview (a ✓ marks the portal's suggestion; “name differs — check” means it was matched by initials), then click Import. Numbers already in the portal are skipped; if a number appears twice in the file, the later row is used. A council that isn't in the portal yet must be added on the Councils tab first.</li>
  <li><b>Invoices</b> tab: search by number, customer or PO, and filter by status or council. <b>Export CSV</b> downloads the list for Excel.</li>
  <li><b>Activity log</b> (Editors): every change saved in the portal, who made it and when.</li></ul>`],
@@ -706,9 +707,10 @@ function actWhat(r){const p=r.path,[col,id]=String(p||"").split("/");
  if(col==="invoices"){const i=S.invoices.find(x=>x.id===id);return i?`Invoice <b class="mono">${esc(i.number)}</b> · ${esc(i.customer)}`:`Invoice <span class="m">(since deleted)</span>`}
  if(col==="councils"){const c=S.councils.find(x=>x.id===id);return"Council "+(c?`<b>${esc(c.name)}</b>`:'<span class="m">(since deleted)</span>')}
  if(col==="placements"){const x=S.placements.find(q=>q.id===id);return"Placement "+(x?`<b>${esc(x.ref)}</b>`:'<span class="m">(since deleted)</span>')}
+ if(col==="xero"){const i=S.invoices.find(x=>x.id===id);return"Xero record for "+(i?`invoice <b class="mono">${esc(i.number)}</b>`:'an invoice <span class="m">(since deleted)</span>')}
  if(col==="settings")return"Settings";if(/@/.test(p))return"Team access · "+esc(p);return esc(p)}
 const ACTW={INSERT:"Created",UPDATE:"Changed",DELETE:"Deleted",SIGN_IN:"Signed in",SIGN_IN_REFUSED:'<span class="r">Sign-in refused — not on the team</span>',MEMBER_INSERT:"Added to the team",MEMBER_UPDATE:"Team access changed",MEMBER_DELETE:"Removed from the team"};
-const ACTK=[["invoices","Invoices"],["councils","Councils"],["placements","Placements"],["settings","Settings"],["signin","Sign-ins"],["team","Team access"]];
+const ACTK=[["invoices","Invoices"],["councils","Councils"],["placements","Placements"],["settings","Settings"],["xero","Xero"],["signin","Sign-ins"],["team","Team access"]];
 function activity(){if(!ADM)return'<div class="c"><h2>Activity log</h2><p class="m">Only Editors can see the activity log.</p></div>';if(!ACT.rows.length&&!ACT.loading&&!ACT.err&&!ACT.done)actLoad();
  const who=[...new Set([...(ACT.people||[]),...ACT.rows.map(r=>r.actor).filter(Boolean),...(ACT.who&&ACT.who!=="~auto"?[ACT.who]:[])])].sort(),R=ACT.rows;
  return`<div class="c"><h2>Activity log</h2><p class="m" style="margin-top:0">Every change saved in the portal, and every sign-in — who and when. Newest first. Kept automatically by the database; it can't be edited. Updates by itself while this page is open.</p>
@@ -872,7 +874,7 @@ async function paintWeekly(){const el=$("#wk-st");if(!el||!ADM)return;let d={};
 /* ---------- Deleting (with confirmation) ---------- */
 const askDel=(what,extra="")=>ask("Are you sure you want to delete "+what+"?"+(extra?" "+extra:""),"Yes, delete");
 async function rmFiles(x){const ps=(x.attachments||[]).map(a=>a.path);if(!ps.length)return;try{await (await claude.use("files")).remove(ps)}catch(e){/* the record goes anyway; an orphaned file is harmless */}}
-async function delInvoice(i){await rmFiles(i);await db.collection("invoices").doc(i.id).delete()}
+async function delInvoice(i){await rmFiles(i);await db.collection("invoices").doc(i.id).delete();if(S.xero&&S.xero[i.id])xNudge()}
 async function delPlacement(p){await rmFiles(p);await db.collection("placements").doc(p.id).delete()}
 
 /* ---------- Placement upload (Excel) ----------
@@ -1126,7 +1128,7 @@ function xoRows(){const d=XO.start,pre=S.invoices.filter(i=>(i.invoiceDate||"")<
  const use=pre.filter(i=>!["Draft","Approved","Cancelled"].includes(i.status)&&tot(i)>.005).map(i=>({i,owed:balAt(i,d)})).filter(r=>r.owed>.005).sort((a,b)=>cn(a.i.councilId).localeCompare(cn(b.i.councilId))||a.i.invoiceDate.localeCompare(b.i.invoiceDate)||String(a.i.number).localeCompare(String(b.i.number)));
  const notSent=pre.filter(i=>["Draft","Approved"].includes(i.status));
  return{use,notSent,total:r2(use.reduce((t,r)=>t+r.owed,0))}}
-function xoCard(){if(!ADM)return"";const{use,notSent,total}=xoRows(),by={};use.forEach(r=>{const k=cn(r.i.councilId);by[k]=by[k]||{n:0,t:0};by[k].n++;by[k].t=r2(by[k].t+r.owed)});
+function xoCard(){if(!ADM)return"";if(!XO.touched)XO.start=xcfg().start;const{use,notSent,total}=xoRows(),by={};use.forEach(r=>{const k=cn(r.i.councilId);by[k]=by[k]||{n:0,t:0};by[k].n++;by[k].t=r2(by[k].t+r.owed)});
  return`<div class="c" id="xo"><h2>Xero opening balance</h2><p class="m" style="margin-top:0">What councils owed at the close of the day before you start Xero — one line per unpaid invoice, for the amount still owed then. Download it and import it in Xero: <b>Business → Invoices → Import</b>. It uses account <b>${XO_ACC} – Sales</b> and <b>${XO_TAX}</b>, and keeps each invoice's own number, date and due date, so January payments match the right invoice.</p>
  <div class="g f"><div><label for="xo-d">Xero start date</label><input type="date" id="xo-d" value="${esc(XO.start)}"></div><div style="align-self:end"><button class="p" data-a="xodl" ${use.length?"":"disabled"}>Download Xero file (${use.length} invoice${use.length===1?"":"s"}, ${P(total)})</button></div></div>
  <p style="margin:10px 0 4px">Owed at the close of <b>${fd(addD(XO.start,-1))}</b>: <b class="mono">${P(total)}</b> — check this matches Xero's opening “Accounts Receivable” after the import. Payments and credits dated ${fd(XO.start)} or later are not taken off.</p>
@@ -1138,7 +1140,7 @@ function xoCsv(){const{use}=xoRows(),q=v=>{v=String(v??"");return/[",\n\r]/.test
   const desc=`Opening balance — ${i.customer||""}, ${i.period?mn(i.period):""}${part?` (remaining ${P(owed)} of ${P(tot(i))})`:""}`;
   return[cn(i.councilId),c.email||"",String(c.address||"").replace(/\s+/g," ").trim(),"","","","","","","",i.number,i.po||i.ref||"",dmy(i.invoiceDate),dmy(i.dueDate||i.invoiceDate),"","",desc,1,owed.toFixed(2),"",XO_ACC,XO_TAX,"","","","","","GBP",""]});
  return[XO_H,...rows].map(r=>r.map(q).join(",")).join("\r\n")+"\r\n"}
-document.addEventListener("change",e=>{if(e.target.id==="xo-d"&&e.target.value){XO.start=e.target.value;render()}});
+document.addEventListener("change",e=>{if(e.target.id==="xo-d"&&e.target.value){XO.start=e.target.value;XO.touched=1;render()}});
 document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest('[data-a="xodl"]');if(!t)return;
  const d=await claude.use("downloads");if(!d)return notify("Download isn't available in this view.");
  await d.save({filename:"xero-opening-invoices-"+addD(XO.start,-1)+".csv",data:xoCsv()});notify("Saved. In Xero: Business → Invoices → Import, then choose this file.")});
@@ -1153,3 +1155,56 @@ function welcomeCard(){const h=new Date().getHours(),g=h<12?"Good morning":h<18?
 // Placement form: show the chosen council's own payment terms as the hint.
 function termsHint(cid){const c=S.councils.find(x=>x.id===cid);if(!c)return"council default";return c.dueRule==="month-end"?"council default: end of service month":"council default: "+(c.terms??15)+" days"}
 document.addEventListener("change",e=>{if(e.target.id!=="pf-council")return;const t=$("#pf-terms");if(t)t.placeholder=termsHint(e.target.value)});
+/* ---------- Xero sync, part 1: invoices go to Xero ----------
+   The server function "xero-sync" does the sending (supabase/functions/xero-sync). The portal only:
+   saves the settings (settings/main.xero), asks the server to run straight after an invoice changes,
+   and shows what Xero holds (the "xero" collection, written only by the server). */
+const XERO_ON_DEF={on:false,start:"2027-01-01",account:"200",tax:"NONE"};
+function xcfg(){const x=(S.settings||{}).xero||{};const c={...XERO_ON_DEF,...x};c.on=x.on===true;if(!/^\d{4}-\d{2}-\d{2}$/.test(c.start||""))c.start=XERO_ON_DEF.start;return c}
+// Same rule as xero.js "wanted": Approved, Sent or Disputed, dated from the start date, above £0.
+const xWanted=(i,c=xcfg())=>["Approved","Sent","Disputed"].includes(i.status)&&(i.invoiceDate||"")>=c.start&&tot(i)>.005;
+const xSt=id=>(S.xero||{})[id]||null;
+function subXero(){S.xero=S.xero||{};db.collection("xero").onSnapshot(s=>{const v={};s.docs.forEach(d=>{v[d.id]=d.data()});if(!dataIn("xero",v))return;
+ const o=$("#dlg"),i=o&&o.open&&S.invoices.find(x=>x.id===o.dataset.id),el=$("#xst");if(i&&el)el.innerHTML=xLine(i);
+ if(view==="settings"&&!typingIn())paintXero()},()=>{})}
+const xWhen=x=>{const v=new Date(x);return isNaN(v)?"":v.toLocaleString("en-GB",{timeZone:"Europe/London",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})};
+function xLine(i){const c=xcfg(),s=xSt(i.id),btn=(a,l)=>ADM||canW?` <button data-a="${a}" data-id="${esc(i.id)}" style="padding:2px 8px">${l}</button>`:"";
+ if(s&&s.error)return`<div class="warn" style="background:var(--rbg);color:var(--red);border-color:#f3c3bd"><b>Xero: not ${i.status==="Cancelled"?"voided":"sent"}</b> — ${esc(s.error)}${s.errorAt?` <small>(${esc(xWhen(s.errorAt))})</small>`:""}${c.on?btn("xretry","Try again"):""}</div>`;
+ if(s&&s.xeroId&&s.status==="VOIDED")return`<p class="m" style="margin:6px 0">Xero: <b>voided</b>${s.voidedAt?" on "+esc(xWhen(s.voidedAt)):""}.</p>`;
+ if(s&&s.xeroId){const pend=c.on&&i.status==="Cancelled";return`<p class="m" style="margin:6px 0">Xero: <b class="g">✓ in Xero</b>${s.firstSentAt?" since "+esc(xWhen(s.firstSentAt)):""}${s.sentAt&&s.sentAt!==s.firstSentAt?" · last updated "+esc(xWhen(s.sentAt)):""}${pend?" · will be voided on the next run":""}.</p>`}
+ if(!c.on||i.status==="Cancelled"||i.status==="Draft")return"";
+ if((i.invoiceDate||"")<c.start)return["Sent","Disputed"].includes(i.status)&&bal(i)>.005?`<p class="m" style="margin:6px 0">Xero: dated before the Xero start (${fd(c.start)}) — goes in with the opening balance file, not one by one.</p>`:"";
+ if(xWanted(i,c))return`<p class="m" style="margin:6px 0">Xero: <b>waiting to send</b> — goes within the hour.${btn("xnow1","Send now")}</p>`;
+ return""}
+// Ask the server to send straight away (quietly; the hourly run catches anything missed).
+function xNudge(){if(!xcfg().on||!canW)return;clearTimeout(xNudge.t);xNudge.t=setTimeout(async()=>{try{const f=await claude.use("functions");if(f)await f.invoke("xero-sync",{})}catch(e){/* shown on the invoice by the next run */}},2500)}
+async function xRun(body,quiet){const f=await claude.use("functions");if(!f)throw new Error("Server functions aren't available here.");
+ const r=await f.invoke("xero-sync",body||{});if(!quiet&&r&&r.skipped)notify(r.reason);return r}
+const xCounts=k=>!k?"":[k.created&&k.created+" new",k.updated&&k.updated+" updated",k.voided&&k.voided+" voided",k.failed&&k.failed+" with a problem",k.waiting&&k.waiting+" left for the next run"].filter(Boolean).join(", ")||"nothing needed sending";
+function xeroCard(){const c=xcfg(),X=S.xero||{},probs=Object.entries(X).filter(([,s])=>s.error),inX=Object.values(X).filter(s=>s.xeroId&&s.status!=="VOIDED").length,
+  wait=S.invoices.filter(i=>i.status!=="Cancelled"&&xWanted(i,c)&&!(X[i.id]&&(X[i.id].xeroId||X[i.id].error)));
+ return`<div class="c" id="xs"><h2>Xero connection</h2><p class="m" style="margin-top:0">When this is <b>On</b>, every invoice dated from the start date goes to Xero by itself as soon as it's <b>Approved</b> (or Sent): same number, council as the contact, account <b>${esc(c.account)}</b>, No VAT. Edits made in the portal update the Xero copy, and cancelling voids it. Drafts never go. Invoices dated before the start date go in once, with the <b>Xero opening balance</b> file below. Payments still come back by hand for now (part 2).</p>
+ <div class="g f"><div><label for="xs-on">Send invoices to Xero</label><select id="xs-on"><option value="0" ${c.on?"":"selected"}>Off</option><option value="1" ${c.on?"selected":""}>On</option></select></div>
+ <div><label for="xs-start">Start date</label><input type="date" id="xs-start" value="${esc(c.start)}"></div>
+ <div><label for="xs-acc">Sales account code</label><input id="xs-acc" value="${esc(c.account)}" style="max-width:120px"></div></div>
+ <div class="frm-act"><button class="p" data-a="xsave">Save</button><button data-a="xtest">Test connection</button><button data-a="xnow" ${c.on?"":"disabled"}>Send to Xero now</button></div>
+ <p class="m" id="xs-st" style="margin:8px 0 0">Checking the connection…</p>
+ <p style="margin:8px 0 0">${inX} invoice${inX===1?"":"s"} in Xero · ${wait.length} waiting${probs.length?` · <b class="r">${probs.length} with a problem</b>`:""}</p>
+ ${probs.length?`<div style="margin-top:6px">${probs.map(([id,s])=>{const i=S.invoices.find(x=>x.id===id);return`<div class="${i?"row":""}" ${i?`data-i="${esc(id)}"`:""} style="padding:6px 8px"><div class="x"><b class="mono">${esc((i&&i.number)||s.number||id)}</b> <small class="r">${esc(s.error)}</small></div></div>`}).join("")}</div>`:""}</div>`}
+async function paintXero(){const el=$("#xs-st");if(!el||!ADM)return;let d={};
+ try{const sn=await db.doc("settings/xero-status").get();d=sn&&sn.exists?sn.data():{}}catch(e){el.textContent="";return}
+ const e2=$("#xs-st");if(!e2)return;
+ e2.innerHTML=[d.org?`Connected to <b>${esc(d.org)}</b>${d.account?" · account "+esc(d.account):""}${d.testedAt?` <small>(tested ${esc(xWhen(d.testedAt))})</small>`:""}`:"Not tested yet — press <b>Test connection</b> once the Xero secrets are in Supabase (SETUP.md section 15).",
+  d.lastRun?`Last run: ${esc(xWhen(d.lastRun))}${d.lastMode==="cron"?" (hourly)":""} — ${esc(xCounts(d.lastCounts))}`:"",
+  d.lastError?`<span class="r">Last problem: ${esc(d.lastError)}</span>`:""].filter(Boolean).join("<br>")}
+document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest('[data-a^="x"]');if(!t)return;const a=t.dataset.a;
+ if(a==="xsave"){if(!ADM)return;const on=$("#xs-on").value==="1",start=$("#xs-start").value,account=$("#xs-acc").value.trim();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(start))return notify("Choose a start date.");if(!account)return notify("Enter the Xero sales account code (usually 200).");
+  const was=xcfg();if(on&&!was.on&&!await ask("Switch on sending to Xero? From now on, invoices dated "+fd(start)+" or later are created in Xero as soon as they're approved (or sent). Drafts stay here.","Yes, switch on"))return;
+  await saveSettings({...S.settings,xero:{on,start,account,tax:"NONE"}});notify(on?"Saved. Xero sending is on.":"Saved. Xero sending is off — nothing more goes to Xero.");if(on&&!was.on)xNudge();return render()}
+ if(a==="xtest"){if(!ADM)return;notify("Testing the Xero connection…");
+  try{const r=await xRun({test:true},true);notify("Connected to "+(r.org||"Xero")+(r.accountMissing?" — but account "+xcfg().account+" wasn't found in Xero. Check the code.":r.account?" · account "+r.account:""));paintXero()}
+  catch(err){notify("The Xero test failed: "+err.message)}return}
+ if(a==="xnow"||a==="xnow1"||a==="xretry"){notify("Sending to Xero…");
+  try{const r=await xRun(a==="xretry"?{retry:t.dataset.id}:{});if(r&&!r.skipped)notify("Xero: "+xCounts(r.counts)+".");paintXero()}
+  catch(err){notify("Xero: "+err.message)}return}});

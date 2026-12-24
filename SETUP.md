@@ -22,6 +22,8 @@ Allow about 60–90 minutes the first time. Do the steps in order. Wherever it s
 | `supabase/08_super_admin.sql` | Adds the Super Admin role and tightens who can delete invoices (section 13). |
 | `supabase/07_weekly_email_server_access.sql` | Stage B: lets the email program read the portal data (section 12, step E). |
 | `supabase/functions/weekly-overdue/` | Stage B: the small server program that builds and sends the weekly email. |
+| `supabase/10_xero_sync.sql` | Xero part 1: the Xero records and the hourly Xero timer (section 15). |
+| `supabase/functions/xero-sync/` | Xero part 1: the server program that sends invoices to Xero. |
 | `tests/` | Automated tests (section 11). Not uploaded anywhere. |
 
 ---
@@ -96,9 +98,9 @@ Google Workspace admin console → **Security → Authentication → 2-step veri
 - [ ] You've looked at Supabase **Table Editor → audit_log** (Editors can also read it in the portal's database) and it shows what you expect
 - [ ] Backups: check your Supabase plan's backup/restore options, and export the data monthly as an extra copy
 
-## 7. Xero later
+## 7. Xero
 
-The portal never talks to Xero directly, and **Xero credentials must never go in these files** (anyone can read them in a browser). When you're ready, the sync runs as a separate server-side job (e.g. n8n or Make) using Xero's API, with its secrets kept in that tool. The mapping table is on the portal's **Automation** tab.
+The website never talks to Xero directly, and **Xero credentials must never go in these files** (anyone can read them in a browser). Invoices go to Xero from a server program on Supabase (`xero-sync`), with its secrets kept in Supabase. Setting it up: section 15.
 
 ## 8. Close down the old Claude-hosted copy
 
@@ -228,6 +230,44 @@ which the portal calls when someone opens it after signing in. The Activity log 
 **Signed in** (team members) and **Sign-in refused — not on the team** (company addresses without
 access), at most once per person per 30 minutes. Until it is run, the portal works as before and
 simply doesn't record sign-ins.
+
+## 15. Xero part 1: sending invoices to Xero
+
+**What it does.** When Settings → **Xero connection** is On, every invoice dated on or after the start
+date (1 Jan 2027) goes to Xero as soon as it's Approved or Sent: same number, the council as the contact,
+account 200 Sales, No VAT, as an *Awaiting payment* invoice. Editing it in the portal updates Xero;
+cancelling it voids it in Xero. Drafts never go. Invoices dated before the start date go in once, with the
+**Xero opening balance** file. The portal asks the server to send straight after each change, and the
+server also checks every hour (20 past). Each invoice shows **✓ in Xero**, or why Xero refused it, with
+**Try again**. Payments still come back by hand until part 2.
+
+**Cost.** Xero charges a monthly fee for a Custom Connection. Supabase: nothing extra (about 24 runs a day).
+
+**A. Create the Custom Connection in Xero** (you, as the Xero admin)
+1. Go to developer.xero.com → sign in with your Xero login → **My Apps → New app**.
+2. Name: `TPP Invoice Portal`. Integration type: **Custom connection**. Company URL: the portal's address.
+3. Scopes — tick: invoices (read and write), contacts (read and write), settings/organisation (read),
+   and payments (read, for part 2). Xero's names look like `accounting.invoices`, `accounting.contacts`,
+   `accounting.settings.read`, `accounting.payments.read` (older apps: `accounting.transactions`).
+4. Authorising user: yourself. Xero emails you → open it → choose The Prospering Place → **Allow**,
+   then buy the Custom Connection subscription when Xero asks.
+5. Back in My Apps → the app → **Configuration**: copy the **Client ID**, then **Generate a secret** and copy it.
+   Don't email or paste these anywhere except step B.
+
+**B. Put the two values in Supabase** (you type them; never into these files)
+Supabase → Edge Functions → **Secrets** → add `XERO_CLIENT_ID` and `XERO_CLIENT_SECRET`.
+`CRON_SECRET`, `ALLOWED_DOMAIN` and `PORTAL_URL` are already there from the weekly email.
+
+**C. Deploy the program:** `supabase functions deploy xero-sync --project-ref <your ref>`.
+
+**D. Run `supabase/10_xero_sync.sql` once.** It adds the Xero records (only the server can write them)
+and the hourly timer, which reuses the weekly email's secret from the Vault.
+
+**E. Test, then switch on.** Settings → Xero connection → **Test connection** should say
+"Connected to The Prospering Place · account 200 – Sales". Leave it **Off** until the opening balance
+file is imported into Xero (end of December), then set start date 1 Jan 2027 → **On** → Save.
+
+**To stop it:** set it to Off (nothing more goes to Xero). To remove the timer: `select cron.unschedule('tpp-xero-sync');`
 
 ## What changed from the Claude version
 
