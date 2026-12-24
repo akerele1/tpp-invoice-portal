@@ -1,0 +1,12 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Block destructive shell commands and service_role usage",
+      "trigger": "PreToolUse",
+      "matcher": "^(execute_pwsh|execute_bash)$",
+      "action": { "type": "command", "command": "powershell -NoProfile -ExecutionPolicy Bypass -File tools\\guard-shell.ps1" },
+      "timeout": 30
+    }
+  ]
+}

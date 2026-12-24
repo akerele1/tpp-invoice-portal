@@ -1,0 +1,16 @@
+{
+  "name": "tpp-invoice-portal",
+  "private": true,
+  "description": "The Prospering Place invoice portal: static site (site/), Supabase scripts (supabase/), end-to-end tests (tests/).",
+  "scripts": {
+    "test": "playwright test --config tests/playwright.config.js",
+    "build": "node tools/make-config.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "exceljs": "4.4.0",
+    "mailparser": "3.15.8",
+    "nodemailer": "6.9.16",
+    "pdfjs-dist": "6.5.438"
+  }
+}

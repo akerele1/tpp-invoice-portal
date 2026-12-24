@@ -1,0 +1,12 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Quick validation after agent edits site or SQL files",
+      "trigger": "FileSave",
+      "matcher": "\\.(js|html|sql|_headers)$",
+      "action": { "type": "command", "command": "powershell -NoProfile -ExecutionPolicy Bypass -File tools\\check.ps1 -Quick" },
+      "timeout": 120
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+// Download PDF, the "How to use" tab, and the colour theme.
+const { test, expect } = require("@playwright/test");
+const fs = require("fs");
+const { openApp, nav, expectToast } = require("./helpers");
+
+test.afterEach(async ({ page }) => { expect(page.__errors, "no JavaScript errors on the page").toEqual([]); });
+
+async function openInvoice(page, id) { await nav(page, "Invoices"); await page.locator(`.row[data-i="${id}"]`).click(); await expect(page.locator("#dlg")).toBeVisible(); }
+async function download(page, button) {
+  const [dl] = await Promise.all([page.waitForEvent("download"), button.click()]);
+  const file = await dl.path();
+  return { name: dl.suggestedFilename(), bytes: fs.readFileSync(file) };
+}
+
+test.describe("Download PDF", () => {
+  test("downloads a real PDF named after the invoice, from the invoice window", async ({ page }) => {
+    await openApp(page);
+    await openInvoice(page, "i-part");
+    const { name, bytes } = await download(page, page.locator('#dlg [data-a="dlpdf"]'));
+    expect(name).toBe("Invoice PP001 - Seed Customer.pdf");
+    expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
+    const txt = bytes.toString("latin1");
+    for (const s of ["INVOICE", "PP001", "Achieving for Children", "Amount due", "GBP 600.00", "Sort code: 00-00-00", "Reference: PP001"]) expect(txt).toContain(s);
+    await expectToast(page, "Downloaded Invoice PP001");
+  });
+  test("downloads from the printable invoice page too", async ({ page }) => {
+    await openApp(page);
+    await openInvoice(page, "i-sent");
+    await page.locator('#dlg [data-a="prt"]').click();
+    const { name } = await download(page, page.locator('#sheet [data-a="dlpdf"]'));
+    expect(name).toBe("Invoice SE001 - Seed Customer.pdf");
+  });
+  test("a paid invoice is marked PAID and shows no bank box", async ({ page }) => {
+    await openApp(page);
+    await openInvoice(page, "i-paid");
+    const txt = (await download(page, page.locator('#dlg [data-a="dlpdf"]'))).bytes.toString("latin1");
+    expect(txt).toContain("PAID");
+    expect(txt).toContain("paid in full");
+    expect(txt).not.toContain("Pay by BACS to");
+  });
+  test("the service period is printed when the invoice has one", async ({ page }) => {
+    await openApp(page, { mutate: (s) => Object.assign(s.invoices.find((i) => i.id === "i-sent"), { from: "2026-11-21", to: "2026-11-30" }) });
+    await openInvoice(page, "i-sent");
+    const txt = (await download(page, page.locator('#dlg [data-a="dlpdf"]'))).bytes.toString("latin1");
+    expect(txt).toContain("Service period");
+    expect(txt).toContain("21 Nov 2026");
+  });
+  test("Viewers can download too", async ({ page }) => {
+    await openApp(page, { role: "viewer" });
+    await openInvoice(page, "i-sent");
+    await expect(page.locator('#dlg [data-a="dlpdf"]')).toBeEnabled();
+    const { name } = await download(page, page.locator('#dlg [data-a="dlpdf"]'));
+    expect(name).toContain("SE001");
+  });
+});
+
+test.describe("How to use tab", () => {
+  test.beforeEach(async ({ page }) => { await openApp(page); await nav(page, "How to use"); });
+  test("lists every guide section", async ({ page }) => {
+    await expect(page.locator("details.hlp")).toHaveCount(16);
+    for (const t of ["Your monthly routine", "Raising a single invoice", "Service month and part-months", "What the statuses mean", "Fixing mistakes"]) {
+      await expect(page.locator(".htoc")).toContainText(t);
+    }
+  });
+  test("clicking a contents link opens that section", async ({ page }) => {
+    await expect(page.locator("#h-status")).not.toHaveAttribute("open", "");
+    await page.locator('[data-h="status"]').click();
+    await expect(page.locator("#h-status")).toHaveAttribute("open", "");
+    await expect(page.locator("#h-status")).toContainText("today is after the due date");
+  });
+});
+test("How to use is available to Viewers", async ({ page }) => {
+  await openApp(page, { role: "viewer" });
+  await nav(page, "How to use");
+  await expect(page.locator("details.hlp").first()).toBeVisible();
+});
+
+test.describe("Theme", () => {
+  test("uses the teal glass theme, with black primary buttons", async ({ page }) => {
+    await openApp(page);
+    const st = await page.evaluate(() => ({
+      body: getComputedStyle(document.body).backgroundImage,
+      header: getComputedStyle(document.querySelector("header")).backgroundColor,
+      card: getComputedStyle(document.querySelector(".c")).backdropFilter,
+    }));
+    expect(st.body).toContain("radial-gradient");
+    expect(st.header).toBe("rgba(14, 44, 58, 0.82)");
+    expect(st.card).toContain("blur");
+    await nav(page, "Raise invoices");
+    expect(await page.locator('[data-a="rcreate"]').evaluate((b) => getComputedStyle(b).backgroundColor)).toBe("rgb(11, 15, 20)");
+  });
+  test("the printable invoice stays plain white", async ({ page }) => {
+    await openApp(page);
+    await openInvoice(page, "i-sent");
+    await page.locator('#dlg [data-a="prt"]').click();
+    expect(await page.locator("#sheet").evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(255, 255, 255)");
+  });
+});

@@ -1,0 +1,23 @@
+# NEVER commit customer data or working files: trackers, placement lists, exports
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.tmp
+~$*
+# Supabase CLI working files and local secrets
+.temp/
+**/supabase/.temp/
+.env
+.env.*
+supabase/.env
+# Build output and test tools
+dist/
+node_modules/
+results/
+test-results/
+playwright-report/
+# OS / editor junk
+desktop.ini
+Thumbs.db
+.DS_Store

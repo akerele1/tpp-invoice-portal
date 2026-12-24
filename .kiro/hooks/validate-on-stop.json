@@ -1,0 +1,11 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Full validation gate at task end",
+      "trigger": "Stop",
+      "action": { "type": "command", "command": "powershell -NoProfile -ExecutionPolicy Bypass -File tools\\check.ps1" },
+      "timeout": 180
+    }
+  ]
+}
