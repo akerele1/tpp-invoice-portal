@@ -117,7 +117,22 @@ The portal holds information about people supported through children's services.
 
 ## 10. Updating the site later
 
-Change the files, then in Cloudflare: project → **Deployments → Create deployment** → upload the `site` folder again. Database changes are made by running new SQL in Supabase.
+Website changes go live through GitHub (repository `akerele1/tpp-invoice-portal`, private):
+
+1. A change is made on a separate branch and opened as a **pull request** on GitHub.
+2. GitHub runs all the end-to-end tests on it (green tick = passed, red cross = don't merge).
+3. **Merging** the pull request into `main` is the approval: GitHub runs the tests again, builds the
+   site (`tools/make-config.js` fills in `config.js` from the repository variables) and publishes it to
+   the Cloudflare Pages project. Takes a few minutes; progress is on the repository's **Actions** tab.
+4. To undo a bad release: Cloudflare → the Pages project → **Deployments** → pick the previous one →
+   **Rollback**.
+
+Settings it relies on (GitHub → Settings → Secrets and variables → Actions):
+variables `SUPABASE_URL`, `SUPABASE_ANON_KEY` (publishable key), `CF_PAGES_PROJECT`; secrets
+`CLOUDFLARE_API_TOKEN` (Cloudflare Pages: Edit only, renew yearly) and `CLOUDFLARE_ACCOUNT_ID`.
+
+Database changes (new SQL files in `supabase/`) and the email function are **not** published
+automatically: they are run separately, with an explanation first.
 
 ## 11. Automated tests (run before every upload)
 
