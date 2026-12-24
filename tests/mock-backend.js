@@ -92,6 +92,8 @@
   };
   window.__invoked = [];
   var fnApi = { invoke: function (name, body) { window.__invoked.push({ name: name, body: body }); if (window.__FN_FAIL) return Promise.reject(new Error(window.__FN_FAIL));
+    if (name === "xero-sync" && body && body.testInvoice) { var ti = store["invoices/" + body.testInvoice] || {}; return Promise.resolve({ ok: true, test: { xeroId: "xt-1", number: "TEST-" + ti.number, portalTotal: ti.amount, xeroTotal: ti.amount, contact: "Achieving for Children", lines: (ti.lines || []).length, at: "2026-12-21T10:00:00Z" } }); }
+    if (name === "xero-sync" && body && body.deleteTest) return Promise.resolve({ ok: true });
     if (name === "xero-sync") return Promise.resolve(body && body.test ? { ok: true, org: "Test Org Ltd", account: "200 – Sales" } : { ok: true, counts: { created: 1, updated: 0, voided: 0, failed: 0, waiting: 0 } });
     var w = (store["settings/main"] || {}).weekly || {}; return Promise.resolve({ sent: true, mode: "test", to: w.to || [] }); } };
   window.claude = { use: function (n) { return Promise.resolve({ db: db, user: user, downloads: downloads, team: team, audit: auditApi, files: filesApi, functions: fnApi }[n] || null); } };

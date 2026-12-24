@@ -35,6 +35,7 @@ async function init(){
  try{const c=await claude.use("db");db=c;}catch(e){}
  if(!db){$("#main").innerHTML='<p class="warn">Could not connect to the database.</p>';return}
  const u=await claude.use("user");canW=u?(await u.can("data.write"))!==false:true;ADM=u?!!(await u.canEdit()):true;SA=u&&u.isAdmin?!!(await u.isAdmin()):false;try{const m=await u.me();ME={name:(m.name||"").trim()||"Someone",email:m.email||null}}catch(e){}setInterval(()=>{paintLk()},5000);
+ view=viewFromHash();if(view==="activity"){ACT.rows=[];ACT.done=false;actLoad()}
  ["councils","placements","invoices"].forEach(sub);subXero();db.doc("settings/main").onSnapshot(x=>{if(dataIn("settings",x.exists?x.data():{}))dataChanged()});
  setTimeout(()=>{if(!ready.invoices)render()},10000);
 }
@@ -46,8 +47,9 @@ const save=async i=>{const exp=i.rev||0,{id,...d}=i;d.history=[...(d.history||[]
 const log=(i,t)=>{i.history=[...(i.history||[]),{d:today(),t}]};
 function render(bg){if(bg&&(editC||editP))return;if(bg&&typingIn())return deferRender();if(!bg)deferRender.on=0;const snap=bg?uiSnap($("#main")):null;/* a council/placement form is open: never wipe what is typed (incl. after a refused Save) */
  if(bg&&view==="batch"&&RM==="single"&&$("#main").contains(document.activeElement)&&["INPUT","SELECT","TEXTAREA"].includes(document.activeElement.tagName))return;
- if(bg&&view==="settings")return;
+ if(bg&&view==="settings"&&render.shown==="settings")return;/* drawn once, then leave Settings alone while it is being edited */
  $("#nav").innerHTML=[["dash","Dashboard"],["inv","Invoices"],["batch","Raise invoices"],["councils","Councils"],["placements","Placements"],["settings","Settings"],["auto","Automation"],...(ADM?[["activity","Activity log"]]:[]),["help","How to use"]].map(([k,l])=>`<button class="${view===k?"on":""}" data-v="${k}">${l}${k==="inv"&&S.invoices.some(i=>st(i)==="Overdue")?" ●":""}</button>`).join("");
+ render.shown=view;if(location.hash!=="#"+view)history.replaceState(null,"",location.pathname+location.search+"#"+view);
  const m=$("#main");
  m.innerHTML=(!ADM&&["councils","placements","settings"].includes(view)?'<p class="warn">Only editors can change this page. Ask the owner to give you Editor access.</p>':"")+(canW?"":'<p class="warn">You have read-only access.</p>')+({dash,inv,batch,councils:vCouncils,placements:vPlacements,settings:vSettings,auto,help,activity}[view])();
  if(view==="settings"){paintTeam();paintWeekly();paintXero()}
@@ -1186,14 +1188,17 @@ function xeroCard(){const c=xcfg(),X=S.xero||{},probs=Object.entries(X).filter((
  return`<div class="c" id="xs"><h2>Xero connection</h2><p class="m" style="margin-top:0">When this is <b>On</b>, every invoice dated from the start date goes to Xero by itself as soon as it's <b>Approved</b> (or Sent): same number, council as the contact, account <b>${esc(c.account)}</b>, No VAT. Edits made in the portal update the Xero copy, and cancelling voids it. Drafts never go. Invoices dated before the start date go in once, with the <b>Xero opening balance</b> file below. Payments still come back by hand for now (part 2).</p>
  <div class="g f"><div><label for="xs-on">Send invoices to Xero</label><select id="xs-on"><option value="0" ${c.on?"":"selected"}>Off</option><option value="1" ${c.on?"selected":""}>On</option></select></div>
  <div><label for="xs-start">Start date</label><input type="date" id="xs-start" value="${esc(c.start)}"></div>
- <div><label for="xs-acc">Sales account code</label><input id="xs-acc" value="${esc(c.account)}" style="max-width:120px"></div></div>
+ <div><label for="xs-acc">Sales account code</label><input id="xs-acc" value="${esc(c.account)}"></div></div>
  <div class="frm-act"><button class="p" data-a="xsave">Save</button><button data-a="xtest">Test connection</button><button data-a="xnow" ${c.on?"":"disabled"}>Send to Xero now</button></div>
  <p class="m" id="xs-st" style="margin:8px 0 0">Checking the connection…</p>
+ <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line,#e3e8ee)"><h3 style="margin:0 0 4px">Check with a test invoice</h3><p class="m" style="margin:0 0 8px">Sends a copy of one invoice to Xero exactly as it would go, but as a <b>Draft</b> numbered <b>TEST-…</b>, so you can open it in Xero and check the contact, lines, account and total. Drafts don't affect your accounts. Works while sending is Off. If the council isn't a contact in Xero yet, Xero adds it.</p>
+ <div class="g f"><div><label for="xs-ti">Invoice to test with</label><select id="xs-ti">${xTestList().map(i=>`<option value="${esc(i.id)}">${esc(i.number)} · ${esc(cn(i.councilId))} · ${fd(i.invoiceDate)} · ${P(tot(i))}</option>`).join("")||'<option value="">No invoices yet</option>'}</select></div><div style="align-self:end"><button data-a="xtinv">Send test draft</button></div></div>
+ <p class="m" id="xs-tst" style="margin:8px 0 0"></p></div>
  <p style="margin:8px 0 0">${inX} invoice${inX===1?"":"s"} in Xero · ${wait.length} waiting${probs.length?` · <b class="r">${probs.length} with a problem</b>`:""}</p>
  ${probs.length?`<div style="margin-top:6px">${probs.map(([id,s])=>{const i=S.invoices.find(x=>x.id===id);return`<div class="${i?"row":""}" ${i?`data-i="${esc(id)}"`:""} style="padding:6px 8px"><div class="x"><b class="mono">${esc((i&&i.number)||s.number||id)}</b> <small class="r">${esc(s.error)}</small></div></div>`}).join("")}</div>`:""}</div>`}
 async function paintXero(){const el=$("#xs-st");if(!el||!ADM)return;let d={};
  try{const sn=await db.doc("settings/xero-status").get();d=sn&&sn.exists?sn.data():{}}catch(e){el.textContent="";return}
- const e2=$("#xs-st");if(!e2)return;
+ const e2=$("#xs-st");if(!e2)return;const tt=$("#xs-tst");if(tt)tt.innerHTML=xTestHtml(d.lastTest);
  e2.innerHTML=[d.org?`Connected to <b>${esc(d.org)}</b>${d.account?" · account "+esc(d.account):""}${d.testedAt?` <small>(tested ${esc(xWhen(d.testedAt))})</small>`:""}`:"Not tested yet — press <b>Test connection</b> once the Xero secrets are in Supabase (SETUP.md section 15).",
   d.lastRun?`Last run: ${esc(xWhen(d.lastRun))}${d.lastMode==="cron"?" (hourly)":""} — ${esc(xCounts(d.lastCounts))}`:"",
   d.lastError?`<span class="r">Last problem: ${esc(d.lastError)}</span>`:""].filter(Boolean).join("<br>")}
@@ -1208,3 +1213,18 @@ document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.c
  if(a==="xnow"||a==="xnow1"||a==="xretry"){notify("Sending to Xero…");
   try{const r=await xRun(a==="xretry"?{retry:t.dataset.id}:{});if(r&&!r.skipped)notify("Xero: "+xCounts(r.counts)+".");paintXero()}
   catch(err){notify("Xero: "+err.message)}return}});
+// Test draft: invoices to choose from (newest first, not cancelled, with a council).
+const xTestList=()=>S.invoices.filter(i=>i.status!=="Cancelled"&&tot(i)>.005&&S.councils.some(c=>c.id===i.councilId)).sort((a,b)=>(b.invoiceDate||"").localeCompare(a.invoiceDate||"")||String(b.number).localeCompare(String(a.number))).slice(0,100);
+function xTestHtml(t){if(!t||!t.xeroId)return"";const ok=Math.abs((+t.xeroTotal||0)-(+t.portalTotal||0))<.005;
+ if(t.deletedAt)return`Last test draft <b class="mono">${esc(t.number)}</b> was deleted from Xero ${esc(xWhen(t.deletedAt))}.`;
+ return`Test draft <b class="mono">${esc(t.number)}</b> is in Xero (${esc(xWhen(t.at))}) for <b>${esc(t.contact)}</b>, ${+t.lines||0} line${+t.lines===1?"":"s"}. Xero total <b class="mono">${P(+t.xeroTotal||0)}</b> ${ok?'<b class="g">✓ matches the portal</b>':`<b class="r">✗ portal says ${P(+t.portalTotal||0)}</b>`}.<br>Check it in Xero: <b>Business → Invoices → Draft</b> → <a href="https://go.xero.com/AccountsReceivable/View.aspx?InvoiceID=${encodeURIComponent(t.xeroId)}" target="_blank" rel="noopener">open ${esc(t.number)} in Xero</a>. When you're happy: <button data-a="xtdel" style="padding:2px 8px">Delete the test draft</button>`}
+document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest('[data-a="xtinv"],[data-a="xtdel"]');if(!t||!ADM)return;const out=$("#xs-tst");
+ if(t.dataset.a==="xtinv"){const id=$("#xs-ti").value;if(!id)return notify("Choose an invoice first.");t.disabled=true;notify("Sending a test draft to Xero…");
+  try{const r=await xRun({testInvoice:id},true);if(out)out.innerHTML=xTestHtml(r.test);notify("Test draft "+r.test.number+" is in Xero — check it there.")}catch(err){notify(err.message)}finally{t.disabled=false}return}
+ if(t.dataset.a==="xtdel"){t.disabled=true;try{await xRun({deleteTest:true},true);notify("Test draft deleted from Xero.");paintXero()}catch(err){notify(err.message);t.disabled=false}}});
+
+/* ---------- Pages remember where you are ----------
+   The page is kept in the address (e.g. …/#inv), so a refresh stays on it; the name and logo link to #dash. */
+const VIEWS=["dash","inv","batch","councils","placements","settings","auto","activity","help"];
+function viewFromHash(){const h=location.hash.replace(/^#/,"");return VIEWS.includes(h)&&(h!=="activity"||ADM)?h:"dash"}
+window.addEventListener("hashchange",()=>{if(!db)return;const v=viewFromHash();if(v===view&&location.hash==="#"+v)return;view=v;try{$("#dlg").close()}catch(e){}if(view==="activity"){ACT.rows=[];ACT.done=false;actLoad()}render();scrollTo(0,0)});

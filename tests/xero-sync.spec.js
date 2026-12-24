@@ -174,3 +174,31 @@ test.describe("Xero sync (portal)", () => {
     await expect(page.locator("#xst")).toContainText("✓ in Xero");
   });
 });
+
+test.describe("Xero test draft", () => {
+  test("sends a chosen invoice as a TEST draft, shows the totals match, and deletes it", async ({ page }) => {
+    await openApp(page);
+    await nav(page, "Settings");
+    await page.locator("#xs-ti").selectOption("i-sent");
+    await page.locator('[data-a="xtinv"]').click();
+    await expectToast(page, "Test draft TEST-SE001 is in Xero");
+    await expect(page.locator("#xs-tst")).toContainText("✓ matches the portal");
+    await expect(page.locator("#xs-tst a")).toHaveAttribute("href", /InvoiceID=xt-1/);
+    expect((await xeroCalls(page)).at(-1).body).toEqual({ testInvoice: "i-sent" });
+    await page.locator('[data-a="xtdel"]').click();
+    await expectToast(page, "Test draft deleted");
+    expect((await xeroCalls(page)).at(-1).body).toEqual({ deleteTest: true });
+    expect(page.__errors).toEqual([]);
+  });
+
+  test("the sales account code box lines up under its label like the others", async ({ page }) => {
+    await openApp(page);
+    await nav(page, "Settings");
+    const lab = await page.locator('label[for="xs-acc"]').boundingBox();
+    const box = await page.locator("#xs-acc").boundingBox();
+    const start = await page.locator("#xs-start").boundingBox();
+    expect(box.y).toBeGreaterThan(lab.y + lab.height - 1); // below its label, not beside it
+    expect(Math.abs(box.y - start.y)).toBeLessThan(2); // same row height as the start date
+    expect(Math.abs(box.x - lab.x)).toBeLessThan(2);
+  });
+});

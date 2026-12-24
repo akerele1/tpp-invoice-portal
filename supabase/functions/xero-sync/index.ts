@@ -19,7 +19,7 @@
 // holds, and settings/xero-status for the last run. It never changes the invoices themselves.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { cfgOf, plan, xeroError, MAX_PER_RUN } from "./xero.js";
+import { cfgOf, plan, toXero, xeroError, MAX_PER_RUN } from "./xero.js";
 
 const env = (k: string, d = "") => Deno.env.get(k) ?? d;
 function serverKey(): string {
@@ -85,7 +85,7 @@ Deno.serve(async (req) => {
     const { data: m, error: me } = await db.from("members").select("role,active").eq("email", email).maybeSingle();
     if (me) return reply(500, { error: "The Xero program could not read the members list: " + me.message });
     if (!m || !m.active || (domain && email.split("@")[1] !== domain) || (RANK[m.role] || 0) < 2) return reply(403, { error: "Only active team members who can raise invoices can send them to Xero." });
-    mode = body && body.test ? "test" : "user";
+    mode = body && (body.test || body.testInvoice || body.deleteTest) ? "test" : "user";
     if (mode === "test" && (RANK[m.role] || 0) < 3) return reply(403, { error: "Only Editors and Super Admins can test the Xero connection." });
   }
 
@@ -99,6 +99,41 @@ Deno.serve(async (req) => {
   try { settings = await getDoc("settings/main"); status = await getDoc("settings/xero-status"); }
   catch (e) { return reply(500, { error: "The Xero program could not read the portal settings: " + msg(e) }); }
   const cfg = cfgOf(settings);
+
+  // ---- "Send a test draft": the chosen invoice, exactly as it would go, but as a DRAFT numbered TEST-…
+  // (drafts don't touch the accounts). Works even while sending is Off, for any date.
+  if (mode === "test" && body.testInvoice) {
+    try {
+      const { data: row, error } = await db.from("docs").select("id,data").eq("path", "invoices/" + String(body.testInvoice)).maybeSingle();
+      if (error) throw error;
+      if (!row) return reply(404, { error: "That invoice wasn't found." });
+      const inv = { id: row.id, ...row.data };
+      const council = inv.councilId ? await getDoc("councils/" + inv.councilId) : {};
+      if (!council.name) return reply(400, { error: "This invoice has no council, so it can't go to Xero." });
+      const tok = await xeroToken();
+      if (status.lastTest?.xeroId && !status.lastTest.deletedAt) {
+        await xero(tok, "POST", "/Invoices/" + status.lastTest.xeroId, { Invoices: [{ InvoiceID: status.lastTest.xeroId, Status: "DELETED" }] }); // tidy the previous test; ignore failures
+      }
+      const p = { ...toXero(inv, council, cfg), Status: "DRAFT", InvoiceNumber: "TEST-" + String(inv.number || "").trim(), Reference: "Portal test — safe to delete" };
+      const r = await xero(tok, "POST", "/Invoices?summarizeErrors=false", { Invoices: [p] });
+      const x = r.json?.Invoices?.[0];
+      if (!r.ok || !x || x.HasErrors || (x.ValidationErrors || []).length) return reply(502, { error: "Xero refused the test: " + xeroError(r.ok ? 400 : r.status, r.ok ? { Elements: [x] } : (r.json || r.text)) });
+      const t = { xeroId: x.InvoiceID, number: p.InvoiceNumber, portalTotal: Math.round((+inv.amount || 0) * 100) / 100, xeroTotal: x.Total, contact: x.Contact?.Name || "", lines: (x.LineItems || []).length, at: new Date().toISOString() };
+      await putDoc("settings/xero-status", { ...status, lastTest: t });
+      return reply(200, { ok: true, test: t });
+    } catch (e) { return reply(502, { error: msg(e) }); }
+  }
+  if (mode === "test" && body.deleteTest) {
+    const t = status.lastTest;
+    if (!t?.xeroId || t.deletedAt) return reply(200, { ok: true, already: true });
+    try {
+      const tok = await xeroToken();
+      const r = await xero(tok, "POST", "/Invoices/" + t.xeroId, { Invoices: [{ InvoiceID: t.xeroId, Status: "DELETED" }] });
+      if (!r.ok) return reply(502, { error: xeroError(r.status, r.json || r.text) + " — you can delete it in Xero instead (Invoices → Draft)." });
+      await putDoc("settings/xero-status", { ...status, lastTest: { ...t, deletedAt: new Date().toISOString() } });
+      return reply(200, { ok: true });
+    } catch (e) { return reply(502, { error: msg(e) }); }
+  }
 
   // ---- "Test connection": prove the secrets work and say which Xero organisation they reach.
   if (mode === "test") {
