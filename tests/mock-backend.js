@@ -91,7 +91,9 @@
     remove: function (ps) { if (role === "viewer") return Promise.reject(new Error("You don't have permission to do that.")); ps.forEach(function (p) { delete blobs[p]; }); return Promise.resolve(); }
   };
   window.__invoked = [];
-  var fnApi = { invoke: function (name, body) { window.__invoked.push({ name: name, body: body }); if (window.__FN_FAIL) return Promise.reject(new Error(window.__FN_FAIL)); var w = (store["settings/main"] || {}).weekly || {}; return Promise.resolve({ sent: true, mode: "test", to: w.to || [] }); } };
+  var fnApi = { invoke: function (name, body) { window.__invoked.push({ name: name, body: body }); if (window.__FN_FAIL) return Promise.reject(new Error(window.__FN_FAIL));
+    if (name === "xero-sync") return Promise.resolve(body && body.test ? { ok: true, org: "Test Org Ltd", account: "200 – Sales" } : { ok: true, counts: { created: 1, updated: 0, voided: 0, failed: 0, waiting: 0 } });
+    var w = (store["settings/main"] || {}).weekly || {}; return Promise.resolve({ sent: true, mode: "test", to: w.to || [] }); } };
   window.claude = { use: function (n) { return Promise.resolve({ db: db, user: user, downloads: downloads, team: team, audit: auditApi, files: filesApi, functions: fnApi }[n] || null); } };
   window.__mock = {
     all: function (col) { return Object.keys(store).filter(function (p) { return p.indexOf(col + "/") === 0; }).map(function (p) { return Object.assign({ id: p.split("/")[1] }, clone(store[p])); }); },
