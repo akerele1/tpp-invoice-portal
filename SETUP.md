@@ -243,22 +243,27 @@ server also checks every hour (20 past). Each invoice shows **✓ in Xero**, or 
 
 **Cost.** Xero charges a monthly fee for a Custom Connection. Supabase: nothing extra (about 24 runs a day).
 
-**A. Create the Custom Connection in Xero** (you, as the Xero admin)
-1. Go to developer.xero.com → sign in with your Xero login → **My Apps → New app**.
-2. Name: `TPP Invoice Portal`. Integration type: **Custom connection**. Company URL: the portal's address.
-3. Scopes — tick: invoices (read and write), contacts (read and write), settings/organisation (read),
-   and payments (read, for part 2). Xero's names look like `accounting.invoices`, `accounting.contacts`,
-   `accounting.settings.read`, `accounting.payments.read` (older apps: `accounting.transactions`).
-4. Authorising user: yourself. Xero emails you → open it → choose The Prospering Place → **Allow**,
-   then buy the Custom Connection subscription when Xero asks.
-5. Back in My Apps → the app → **Configuration**: copy the **Client ID**, then **Generate a secret** and copy it.
-   Don't email or paste these anywhere except step B.
+**A. Create the Custom Connection in Xero** (you, as a Xero admin)
+1. Go to developer.xero.com → sign in → **New app**. App name: `TPP Invoice Portal`.
+2. *Who will use the app?* **Just my organisation**. *What are you building?* **Workflow automation,
+   data syncs or AI tools** (auth type: client credentials). Not "Web apps, portals…": that one needs
+   someone to sign in to Xero again now and then.
+3. *Scopes* — tick: invoices (read and write), contacts (read and write), settings (read),
+   and payments (read, for part 2). Names look like `accounting.invoices`, `accounting.contacts`,
+   `accounting.settings.read`, `accounting.payments.read`.
+4. *Authorised user*: a Xero user with admin (Adviser) rights in The Prospering Place. Best a company
+   address: if it isn't a Xero user yet, invite it first in Xero → Settings → Users (role Adviser).
+   That person gets an email → chooses The Prospering Place → **Allow**. Buy the plan when Xero asks.
+5. In the app's page, copy the **Client ID**, then generate a **Client secret** and copy it.
+   Don't email or paste these anywhere except step B. Whoever owns the developer login owns the app
+   (can see and regenerate the secret) — keep it a trusted, ideally company, login.
 
 **B. Put the two values in Supabase** (you type them; never into these files)
 Supabase → Edge Functions → **Secrets** → add `XERO_CLIENT_ID` and `XERO_CLIENT_SECRET`.
 `CRON_SECRET`, `ALLOWED_DOMAIN` and `PORTAL_URL` are already there from the weekly email.
 
-**C. Deploy the program:** `supabase functions deploy xero-sync --project-ref <your ref>`.
+**C. Deploy the program:** `npx supabase functions deploy xero-sync --no-verify-jwt --remote=<your ref>`.
+(`--no-verify-jwt` because the hourly timer calls it with its own secret; the program itself checks every caller.)
 
 **D. Run `supabase/10_xero_sync.sql` once.** It adds the Xero records (only the server can write them)
 and the hourly timer, which reuses the weekly email's secret from the Vault.
