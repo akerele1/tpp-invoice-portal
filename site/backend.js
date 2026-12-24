@@ -205,7 +205,8 @@
         role = x.data;
         var md = s.user.user_metadata || {};
         me = { name: (md.full_name || md.name || email.split("@")[0]).trim(), email: email };
-        history.replaceState(null, "", location.pathname);
+        // Clear sign-in leftovers from the address, but keep the page the person was on (e.g. #inv).
+        history.replaceState(null, "", location.pathname + (/^#[a-z]+$/.test(location.hash) ? location.hash : ""));
         gate.remove(); idleGuard(); addSignOut(); ready();
       });
     }).catch(function (e) { fatal("Could not start: " + e.message); });
