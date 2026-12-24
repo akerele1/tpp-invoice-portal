@@ -52,9 +52,10 @@ function render(bg){if(bg&&(editC||editP))return;if(bg&&typingIn())return deferR
  m.innerHTML=(!ADM&&["councils","placements","settings"].includes(view)?'<p class="warn">Only editors can change this page. Ask the owner to give you Editor access.</p>':"")+(canW?"":'<p class="warn">You have read-only access.</p>')+({dash,inv,batch,councils:vCouncils,placements:vPlacements,settings:vSettings,auto,help,activity}[view])();
  if(view==="settings"){paintTeam();paintWeekly()}
  const o=$("#dlg");if(view==="batch"&&RM==="single")calcR();if(pendingOpen){const pi=S.invoices.find(x=>x.id===pendingOpen);if(pi){pendingOpen=null;detail(pi)}}if(o.open&&o.dataset.id&&!E){const i=S.invoices.find(x=>x.id===o.dataset.id);if(i&&!o.dataset.busy&&JSON.stringify(i)!==o.dataset.sig){if(dlgBusy())dlgNote();else{const sc=o.scrollTop;detail(i,true);o.scrollTop=sc}}}
- if(snap)uiRestore($("#main"),snap)
+ paintWho();if(snap)uiRestore($("#main"),snap)
 }
-function dash(){
+function dash(){return welcomeCard()+dashBody()}
+function dashBody(){
  if(!S.invoices.length&&!S.councils.length)return`<div class="c"><h2>Welcome</h2><p>Nothing here yet. Add your councils and placements on the <b>Councils</b> and <b>Placements</b> tabs, then raise your first month.</p></div>`;
  const O=S.invoices.filter(open),od=O.filter(i=>st(i)==="Overdue");
  const B=[["Not yet due",i=>days(i)<=0,"var(--blu)"],["1–30 days",i=>days(i)>0&&days(i)<=30,"var(--amb)"],["31–60 days",i=>days(i)>30&&days(i)<=60,"var(--red)"],["60+ days",i=>days(i)>60,"#7a0f0f"]].map(([l,f,c])=>({l,c,v:sum(O.filter(f).map(i=>({amount:bal(i)})))}));
@@ -144,14 +145,14 @@ function vCouncils(){
  <div class="c"><h2>Councils (${S.councils.length})</h2>${S.councils.map(c=>c.id===editC?councilForm():`<div class="row" data-a="cedit" data-id="${c.id}"><div class="x"><b>${esc(c.name)}</b><br><small>${esc(c.email||"no invoice email")} · ${esc(c.address||"no address")}</small></div><small>${dueRuleOf(c)==="month-end"?"Due end of month":"Due "+(c.terms??15)+" days"} · ${esc(c.submit||"Both")}</small><button data-a="ccust" data-id="${c.id}">${CX.has(c.id)?"Hide customers":"Customers ("+S.placements.filter(p=>p.councilId===c.id).length+")"}</button><button data-a="stmt" data-id="${c.id}">Statement</button><span class="tag">Edit</span></div>${CX.has(c.id)?councilCustomers(c):""}`).join("")||'<p class="m">None yet.</p>'}</div>`;
 }
 function placementForm(){
- const x=editP==="new"?{service:"Accommodation and Support",active:true,start:today(),councilId:S.councils[0]?.id}:S.placements.find(p=>p.id===editP);if(!x){editP=null;return""}
+ const x=editP==="new"?{service:"Accommodation and Support",active:true,start:today(),councilId:""}:S.placements.find(p=>p.id===editP);if(!x){editP=null;return""}
  return`<div class="c" id="frm"><div class="frm-h"><h2>${editP==="new"?"New placement":"Edit placement"}</h2>${editP!=="new"?`<span class="m">${esc(x.ref)}</span>`:""}</div>
- ${sec("Customer",fld("pf","ref","Customer reference / name",x.ref)+fld("pf","initials","Customer initials",x.initials,"e.g. MM","text",'maxlength="4"',"Used in invoice numbers")+fld("pf","dob","Date of birth (optional)",x.dob,"","date","","Kept on the placement only — not printed on invoices")+`<div><label for="pf-council">Council</label><select id="pf-council">${S.councils.map(c=>`<option value="${c.id}" ${c.id===x.councilId?"selected":""}>${esc(c.name)}</option>`).join("")}</select></div>`)}
+ ${sec("Customer",fld("pf","ref","Customer reference / name",x.ref)+fld("pf","initials","Customer initials",x.initials,"e.g. MM","text",'maxlength="4"',"Used in invoice numbers")+fld("pf","dob","Date of birth (optional)",x.dob,"","date","","Kept on the placement only — not printed on invoices")+`<div><label for="pf-council">Council</label><select id="pf-council">${x.councilId?"":'<option value="" selected disabled>Choose a council…</option>'}${S.councils.map(c=>`<option value="${c.id}" ${c.id===x.councilId?"selected":""}>${esc(c.name)}</option>`).join("")}</select></div>`)}
  ${sec("Service & rate",fld("pf","service","Service",x.service)+fld("pf","weekly","Weekly rate from the start date (£ per week)",x.weekly||"","Optional — add later","number",'step="0.01" min="0"',"No Housing Benefit field — add deductions as typed credit lines on the invoice")+fld("pf","po","PO number (optional)",x.po,"Leave blank if none"))}
  ${rateEditor(x)}
  ${editP!=="new"&&ADM?attList("pl",x,true):""}
  ${sec("Dates & status",fld("pf","start","Start date (can be added later)",x.start,"","date")+fld("pf","end","End date (if known)",x.end,"","date")+sel("pf","active","Active?",x.active===false?"0":"1",[["1","Active"],["0","Ended"]]))}
- ${sec("Payment terms",fld("pf","terms","Override, days (optional)",x.terms??"","council default","number",'min="0"',"Leave blank to use the council’s payment terms"))}
+ ${sec("Payment terms",fld("pf","terms","Override, days (optional)",x.terms??"",termsHint(x.councilId),"number",'min="0"',"Leave blank to use the council’s payment terms"))}
  <div class="frm-act"><button class="p" data-a="psave">Save placement</button><button data-a="pcancel">Cancel</button>${editP!=="new"?`<button data-a="delp" data-id="${editP}" style="margin-left:auto;color:var(--red)">Delete</button>`:""}</div></div>`}
 function vPlacements(){
  return`<div style="margin-bottom:12px"><button class="p" data-a="pnew" ${S.councils.length?"":"disabled"}>+ Add placement</button>${S.councils.length?"":' <small class="r">Add a council first.</small>'}</div>${editP==="new"?placementForm():""}
@@ -1141,3 +1142,14 @@ document.addEventListener("change",e=>{if(e.target.id==="xo-d"&&e.target.value){
 document.addEventListener("click",async e=>{const t=e.target.closest&&e.target.closest('[data-a="xodl"]');if(!t)return;
  const d=await claude.use("downloads");if(!d)return notify("Download isn't available in this view.");
  await d.save({filename:"xero-opening-invoices-"+addD(XO.start,-1)+".csv",data:xoCsv()});notify("Saved. In Xero: Business → Invoices → Import, then choose this file.")});
+
+/* ---------- Header identity + Dashboard welcome ---------- */
+const ROLE_NAME=()=>SA?["Super Admin",""]:ADM?["Editor","ed"]:canW?["Contributor","co"]:["Viewer","vi"];
+function paintWho(){const w=$("#who");if(!w||!ME)return;const n=(ME.name||"").trim()||"Someone",ini=n.split(/\s+/).filter(Boolean).map(x=>x[0]).slice(0,2).join("").toUpperCase(),[r,c]=ROLE_NAME();
+ w.innerHTML=`<span class="av" title="${esc(ME.email||n)}">${esc(ini)}</span><span class="who-t"><b>${esc(n)}</b><span class="rtag ${c}">${SA?"★ ":""}${r}</span></span>`;
+ const l=$("#hlogo"),lg=(S.settings||{}).logo;if(l){if(lg&&!l.querySelector("img")){l.classList.add("img");l.innerHTML=`<img src="${esc(lg)}" alt="">`}else if(!lg&&l.querySelector("img")){l.classList.remove("img");l.textContent="TPP"}}}
+function welcomeCard(){const h=new Date().getHours(),g=h<12?"Good morning":h<18?"Good afternoon":"Good evening",f=((ME&&ME.name)||"").trim().split(/\s+/)[0];
+ return`<div class="c welcome"><h2>${g}${f&&f!=="Someone"?", "+esc(f):""} 👋</h2><p class="m">${(d=>d.toLocaleDateString("en-GB",{weekday:"long"})+" "+d.toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"}))(new Date())}</p></div>`}
+// Placement form: show the chosen council's own payment terms as the hint.
+function termsHint(cid){const c=S.councils.find(x=>x.id===cid);if(!c)return"council default";return c.dueRule==="month-end"?"council default: end of service month":"council default: "+(c.terms??15)+" days"}
+document.addEventListener("change",e=>{if(e.target.id!=="pf-council")return;const t=$("#pf-terms");if(t)t.placeholder=termsHint(e.target.value)});

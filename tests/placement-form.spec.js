@@ -4,7 +4,7 @@ const { openApp, nav } = require("./helpers");
 
 test("a placement can be saved without a weekly rate or start date", async ({ page }) => {
   await openApp(page); await nav(page, "Placements");
-  await page.click('[data-a="pnew"]');
+  await page.click('[data-a="pnew"]'); await page.locator("#pf-council").selectOption("c-afc");
   await page.fill("#pf-ref", "Later Details"); await page.fill("#pf-initials", "LD");
   await page.fill("#pf-start", "");
   await page.click('[data-a="psave"]');
@@ -22,7 +22,7 @@ test("a placement can be saved without a weekly rate or start date", async ({ pa
 
 test("a negative rate is refused and the typed fields are kept, even after a background refresh", async ({ page }) => {
   await openApp(page); await nav(page, "Placements");
-  await page.click('[data-a="pnew"]');
+  await page.click('[data-a="pnew"]'); await page.locator("#pf-council").selectOption("c-afc");
   await page.fill("#pf-ref", "Keep Me"); await page.fill("#pf-po", "PO-KEEP"); await page.fill("#pf-weekly", "-5");
   await page.click('[data-a="psave"]');
   await expect(page.locator("#toast")).toContainText("can't be negative");
