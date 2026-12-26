@@ -12,6 +12,7 @@ fileMatchPattern: ["supabase/**", "site/backend.js", "site/app.js"]
 ## Policies
 - `docs_read`: rank ≥ 1 (any member).
 - `docs_insert` / `docs_update` / `docs_delete`: `with check`/`using` rank ≥ 2 for `invoices`/`locks`, rank ≥ 3 for every other collection. Preserve this collection-tiered rule when adding collections or tables.
+- Trigger `docs_guard` (migration 11): a doc's `path` can never change, and only a Super Admin can set an invoice back to `Draft`.
 - `members_read`: own row or any editor; `members_write` (all ops): editor only. `audit_read`: editor only.
 
 ## RPCs consumed by `site/backend.js` (keep names/signatures in sync)

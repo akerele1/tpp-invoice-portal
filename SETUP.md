@@ -146,7 +146,8 @@ The `tests` folder holds an end-to-end test suite (114 checks) that drives the a
   Add a word to run only some tests, e.g. `... run-tests.ps1 batch`.
 * The first run installs Playwright into `C:\Users\<you>\tpp-test-tools` (kept **outside Google Drive**). Results and screenshots of any failures go to `tpp-test-tools\results`.
 * All tests passing = safe to upload. If any fail, don't upload — the list says which behaviour broke.
-* Not covered: the real Supabase security rules and Google sign-in (that needs a separate test Supabase project).
+* The main database rules are tested in a throwaway database on your computer (`tests/db-rules.spec.js`).
+* Not covered: the live Supabase project itself, the attachment storage rules and Google sign-in (that needs a separate test Supabase project).
 
 ## 12. Stage B: attachments and the weekly overdue email
 
@@ -273,6 +274,14 @@ and the hourly timer, which reuses the weekly email's secret from the Vault.
 file is imported into Xero (end of December), then set start date 1 Jan 2027 → **On** → Save.
 
 **To stop it:** set it to Off (nothing more goes to Xero). To remove the timer: `select cron.unschedule('tpp-xero-sync');`
+
+## 16. Closing two gaps in the delete rules (migration 11)
+
+Run `supabase/11_close_delete_gaps.sql` once in the SQL Editor. It changes no existing data.
+* A record can no longer be moved or renamed. Before, a Contributor with technical knowledge could turn an
+  invoice into an edit lock and delete it without the Activity log showing it.
+* Only a Super Admin can set an invoice back to Draft. Before, an Editor could do that to a sent invoice and
+  then delete it as a Draft.
 
 ## What changed from the Claude version
 

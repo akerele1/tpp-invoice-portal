@@ -13,7 +13,7 @@ if (-not (Test-Path (Join-Path $tools "node_modules\@playwright\test"))) {
   New-Item -ItemType Directory -Force $tools | Out-Null
   Push-Location $tools; npm init -y | Out-Null; npm i -D @playwright/test; npx playwright install chromium; Pop-Location
 }
-foreach ($pkg in "pdfjs-dist","exceljs","nodemailer","mailparser") {
+foreach ($pkg in "pdfjs-dist","exceljs","nodemailer","mailparser","@electric-sql/pglite") {
   if (-not (Test-Path (Join-Path $tools "node_modules\$pkg"))) { Push-Location $tools; npm i -D $pkg | Out-Null; Pop-Location }
 }
 $env:NODE_PATH = Join-Path $tools "node_modules"
