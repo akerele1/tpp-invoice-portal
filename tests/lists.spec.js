@@ -100,3 +100,52 @@ test("an ended placement opened from the Councils tab still shows its form", asy
   await page.locator("#cc-c-rw tr[data-a=pgo]", { hasText: "Mark Brown" }).click();
   await expect(page.locator("#pf-ref")).toHaveValue("Mark Brown");
 });
+
+test.describe("Invoices table", () => {
+  const nums = (page) => page.locator("table.il tbody tr td:first-child").allInnerTexts();
+  const head = (page, name) => page.locator("table.il th button", { hasText: name });
+  const set = (s) => { // four invoices with easy-to-check order
+    const pick = { "i-sent": ["AB2", "Zoe", "2026-10", "2026-12-30", 300], "i-over": ["AB10", "Adam", "2026-12", "2026-12-20", 200], "i-paid": ["AB1", "Mia", "2026-11", "2026-12-01", 1000], "i-draft": ["AB3", "Ben", "2026-11", "2027-01-05", 50] };
+    s.invoices = s.invoices.filter((i) => pick[i.id]).map((i) => { const [number, customer, period, dueDate, amount] = pick[i.id]; return { ...i, number, customer, period, dueDate, amount, lines: [{ d: "x", amount, mode: "fixed" }] }; });
+  };
+
+  test("eight headings; newest service month first; headings sort and reverse", async ({ page }) => {
+    await openApp(page, { mutate: set }); await nav(page, "Invoices");
+    await expect(page.locator("table.il th")).toHaveText(["Number", "Customer", "Council", "Service month ▼", "Due date", "Total", "Balance", "Status"]);
+    expect(await nums(page)).toEqual(["AB10", "AB3", "AB1", "AB2"]);
+    await head(page, "Number").click();
+    expect(await nums(page)).toEqual(["AB1", "AB2", "AB3", "AB10"]);   // 10 comes after 3
+    await expect(head(page, "Number")).toBeFocused();
+    await expect(page.locator("table.il th").first()).toHaveAttribute("aria-sort", "ascending");
+    await head(page, "Number").click();
+    expect(await nums(page)).toEqual(["AB10", "AB3", "AB2", "AB1"]);
+    await head(page, "Customer").click();
+    expect(await nums(page)).toEqual(["AB10", "AB3", "AB1", "AB2"]);
+    await head(page, "Due date").click();
+    expect(await nums(page)).toEqual(["AB1", "AB10", "AB2", "AB3"]);
+    await head(page, "Total").click();
+    expect(await nums(page)).toEqual(["AB3", "AB10", "AB2", "AB1"]);
+    await head(page, "Balance").click();                               // AB1 is paid, so £0 owed
+    expect(await nums(page)).toEqual(["AB1", "AB3", "AB10", "AB2"]);
+  });
+  test("the order is kept while searching and after opening an invoice; overdue dates are red", async ({ page }) => {
+    await openApp(page, { mutate: set }); await nav(page, "Invoices");
+    await head(page, "Total").click();
+    await page.locator("#q").pressSequentially("AB1");
+    expect(await nums(page)).toEqual(["AB10", "AB1"]);
+    await expect(page.locator('tr[data-i="i-over"] td.late')).toHaveText("20 Dec 2026");
+    await expect(page.locator('tr[data-i="i-paid"] td.late')).toHaveCount(0);
+    await page.locator('tr[data-i="i-over"]').click();
+    await expect(page.locator("#dlg")).toContainText("AB10");
+    await page.locator('#dlg [data-a="x"]').click();
+    expect(await nums(page)).toEqual(["AB10", "AB1"]);
+  });
+  test("on a phone: cards with a Sort by list, and nothing runs off the side", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await openApp(page, { mutate: set }); await nav(page, "Invoices");
+    await expect(page.locator("table.il thead")).toBeHidden();
+    await page.locator("#isel").selectOption({ label: "Balance, highest first" });
+    expect(await nums(page)).toEqual(["AB2", "AB10", "AB3", "AB1"]);
+    expect(await page.locator("table.il").evaluate((t) => t.scrollWidth <= t.clientWidth + 1 && t.getBoundingClientRect().right <= innerWidth)).toBe(true);
+  });
+});
