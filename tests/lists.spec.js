@@ -9,6 +9,20 @@ const names = async (page) => (await rows(page).locator(".x b").allInnerTexts())
 test("filter placements by council, service, weekly rate, start date, status and name", async ({ page }) => {
   await openApp(page, { mutate: (s) => { s.placements.find((p) => p.id === "p-mb").active = false; } });
   await nav(page, "Placements");
+  // Starts on active placements; counts follow the filters.
+  await expect(page.locator("#pq-st")).toHaveValue("a");
+  await expect(page.locator("#pq-clear")).toBeHidden();
+  expect(await names(page)).toEqual(["Jane Smith", "Testing Customer"]);
+  await expect(page.locator("#pl-t")).toHaveText("Overall 3 · Active 2 · Ended 1");
+  await expect(page.locator("#pl-n")).toContainText("Showing 2 of 3");
+  await expect(page.locator("#pq-st option")).toHaveText(["Active and ended (3)", "Active only (2)", "Ended only (1)"]);
+  await expect(page.locator("#pq-c option")).toHaveText(["All councils (2)", "Achieving for Children (2)", "Richmond & Wandsworth (0)"]);
+  await page.locator("#pq-st").selectOption("e");
+  await expect(page.locator("#pq-c option")).toHaveText(["All councils (1)", "Achieving for Children (0)", "Richmond & Wandsworth (1)"]);
+  await page.locator("#pq-rmin").fill("500");                       // counts also follow typed filters
+  await expect(page.locator("#pq-st option")).toHaveText(["Active and ended (1)", "Active only (1)", "Ended only (0)"]);
+  await page.locator("#pq-rmin").fill("");
+  await page.locator("#pq-st").selectOption("");
   expect(await names(page)).toEqual(["Jane Smith", "Mark Brown", "Testing Customer"]);
   await expect(page.locator("#pl-n")).toHaveText("Showing 3 of 3 · £1,170.00/wk across the active ones shown");
 
@@ -20,7 +34,8 @@ test("filter placements by council, service, weekly rate, start date, status and
   expect(await names(page)).toEqual(["Jane Smith"]);
   await expect(page.locator("#pq-rmin")).toBeFocused();           // typing doesn't lose focus
   await page.locator("[data-a=pqclear]").click();
-  expect(await names(page)).toHaveLength(3);
+  expect(await names(page)).toHaveLength(2);                        // back to active only
+  await page.locator("#pq-st").selectOption("");
 
   await page.locator("#pq-rmax").fill("400");
   expect(await names(page)).toEqual(["Mark Brown"]);
@@ -31,6 +46,7 @@ test("filter placements by council, service, weekly rate, start date, status and
   await page.locator("#pq-st").selectOption("e");
   expect(await names(page)).toEqual(["Mark Brown"]);
   await page.locator("[data-a=pqclear]").click();
+  await page.locator("#pq-st").selectOption("");
   await page.locator("#pq-svc").selectOption("Supported Living");
   expect(await names(page)).toEqual(["Mark Brown"]);
   await page.locator("[data-a=pqclear]").click();
@@ -75,4 +91,12 @@ test("Councils tab shows the customers under each council", async ({ page }) => 
 test("invoice numbers starting with # count in the sequence", async ({ page }) => {
   await openApp(page, { mutate: (s) => { s.invoices.push({ ...s.invoices[0], id: "i-hash", number: "#JS007", placementId: "p-js", customer: "Jane Smith" }); } });
   expect(await page.evaluate(() => nextNo("JS"))).toBe("JS008");
+});
+
+test("an ended placement opened from the Councils tab still shows its form", async ({ page }) => {
+  await openApp(page, { mutate: (s) => { s.placements.find((p) => p.id === "p-mb").active = false; } });
+  await nav(page, "Councils");
+  await page.locator('[data-a="ccust"][data-id="c-rw"]').click();
+  await page.locator("#cc-c-rw tr[data-a=pgo]", { hasText: "Mark Brown" }).click();
+  await expect(page.locator("#pf-ref")).toHaveValue("Mark Brown");
 });

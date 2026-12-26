@@ -17,7 +17,7 @@
     (seed[col] || []).forEach(function (d) { var id = d.id; var data = clone(d); delete data.id; store[col + "/" + id] = data; });
   });
   function changed(path) {
-    setTimeout(function () { listeners.slice().forEach(function (l) { if (l.match(path)) l.fire(); }); }, 0);
+    setTimeout(function () { listeners.slice().forEach(function (l) { if (l.match(path)) l.fire(); }); }, window.__LAG || 0); // __LAG: like the live site, changes come back a moment later
   }
   function snapDoc(path) { var row = store[path]; return { id: path.split("/")[1], exists: !!row, data: function () { return clone(row); } }; }
   function docRef(path) {
