@@ -166,3 +166,42 @@ test("the clicked invoice button stays dark while its form is open", async ({ pa
   await act(page, "fclose").click(); await page.mouse.move(0, 0);
   await expect.poll(() => bg("disp")).toBe(LIGHT);
 });
+
+test.describe("Editing straight after approving (changes come back slowly, as on the live site)", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => { window.__LAG = 1500; });
+    await openApp(page, { role: "admin" }); await openInvoice(page, "i-draft");
+    await act(page, "appr").click();
+    await expect(dlgTag(page)).toHaveText("Approved");
+    await act(page, "edit").click();
+    await expect(act(page, "esave")).toBeVisible();
+  });
+  const saved = async (page) => (await mockAll(page, "invoices")).find((i) => i.id === "i-draft");
+
+  test("Save changes saves", async ({ page }) => {
+    await page.locator('#dlg [data-f="po"]').fill("PO9");
+    await act(page, "esave").click();
+    await expectToast(page, "Invoice updated.");
+    expect(await saved(page)).toMatchObject({ po: "PO9", status: "Approved" });
+    await expect(act(page, "esave")).toHaveCount(0);
+  });
+  test("Cancel closes the form, changes nothing, and it can be edited again", async ({ page }) => {
+    await page.locator('#dlg [data-f="po"]').fill("PO9");
+    await act(page, "ecancel").click();
+    await expect(act(page, "esave")).toHaveCount(0);
+    expect((await saved(page)).po).toBe("");
+    await act(page, "edit").click();
+    await expect(page.locator('#dlg [data-f="po"]')).toHaveValue("");
+    await page.locator('#dlg [data-f="po"]').fill("PO10");
+    await act(page, "esave").click();
+    await expectToast(page, "Invoice updated.");
+    expect((await saved(page)).po).toBe("PO10");
+  });
+  test("Cancel invoice works while the edit form is open", async ({ page }) => {
+    await act(page, "canc").click();
+    await page.locator("#askY").click();
+    await expect(dlgTag(page)).toHaveText("Cancelled");
+    await expect(act(page, "esave")).toHaveCount(0);
+    expect((await saved(page)).status).toBe("Cancelled");
+  });
+});

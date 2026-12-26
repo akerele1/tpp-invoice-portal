@@ -27,6 +27,8 @@ const st=i=>{if(i.status==="Cancelled")return i.status;if(tot(i)<=.005)return"In
 const open=i=>!["Draft","Approved","Cancelled","Paid","Invalid"].includes(st(i));
 const cn=id=>S.councils.find(c=>c.id===id)?.name||"Unknown council";
 const nextNo=(ini,taken=[])=>{let m=0,w=3;const iniU=ini.toUpperCase();[...S.invoices.map(i=>i.number),...taken].forEach(n=>{const x=String(n).toUpperCase().trim().match(/^#?([A-Z]+)(\d+)$/);if(x&&x[1]===iniU){m=Math.max(m,+x[2]);w=Math.max(w,String(x[2]).length)}});return iniU+String(m+1).padStart(w,"0")};
+// A record as text, whatever order its fields come back from the database in.
+const sigOf=x=>JSON.stringify(x,(k,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(n=>[n,v[n]])):v);
 const SIG={};// last data seen per collection: timed reloads that bring nothing new don't redraw the page
 function dataIn(name,val){const sig=JSON.stringify(val);if(SIG[name]===sig)return false;SIG[name]=sig;S[name]=val;return true}
 function dataChanged(){render(1);if(view==="activity")actSoon()}
@@ -53,7 +55,7 @@ function render(bg){if(bg&&(editC||editP))return;if(bg&&typingIn())return deferR
  const m=$("#main");
  m.innerHTML=(!ADM&&["councils","placements","settings"].includes(view)?'<p class="warn">Only editors can change this page. Ask the owner to give you Editor access.</p>':"")+(canW?"":'<p class="warn">You have read-only access.</p>')+({dash,inv,batch,councils:vCouncils,placements:vPlacements,settings:vSettings,auto,help,activity}[view])();
  if(view==="settings"){paintTeam();paintWeekly();paintXero()}
- const o=$("#dlg");if(view==="batch"&&RM==="single")calcR();if(pendingOpen){const pi=S.invoices.find(x=>x.id===pendingOpen);if(pi){pendingOpen=null;detail(pi)}}if(o.open&&o.dataset.id&&!E){const i=S.invoices.find(x=>x.id===o.dataset.id);if(i&&!o.dataset.busy&&JSON.stringify(i)!==o.dataset.sig){if(dlgBusy())dlgNote();else{const sc=o.scrollTop;detail(i,true);o.scrollTop=sc}}}
+ const o=$("#dlg");if(view==="batch"&&RM==="single")calcR();if(pendingOpen){const pi=S.invoices.find(x=>x.id===pendingOpen);if(pi){pendingOpen=null;detail(pi)}}if(o.open&&o.dataset.id&&!E){const i=S.invoices.find(x=>x.id===o.dataset.id);if(i&&!o.dataset.busy&&sigOf(i)!==o.dataset.sig){if(dlgBusy())dlgNote();else{const sc=o.scrollTop;detail(i,true);o.scrollTop=sc}}}
  paintWho();if(snap)uiRestore($("#main"),snap)
 }
 function dash(){return welcomeCard()+dashBody()}
@@ -158,7 +160,7 @@ function placementForm(){
  <div class="frm-act"><button class="p" data-a="psave">Save placement</button><button data-a="pcancel">Cancel</button>${editP!=="new"?`<button data-a="delp" data-id="${editP}" style="margin-left:auto;color:var(--red)">Delete</button>`:""}</div></div>`}
 function vPlacements(){
  return`<div style="margin-bottom:12px"><button class="p" data-a="pnew" ${S.councils.length?"":"disabled"}>+ Add placement</button>${S.councils.length?"":' <small class="r">Add a council first.</small>'}</div>${editP==="new"?placementForm():""}
- <div class="c"><h2>Placements (${S.placements.length})</h2>${plFilters()}<div id="pl-list">${plList()}</div></div>`;
+ <div class="c"><h2>Placements</h2><p id="pl-t" style="margin:0 0 10px">${plTotals()}</p>${plFilters()}<div id="pl-list">${plList()}</div></div>`;
 }
 const plRow=p=>p.id===editP?placementForm():`<div class="row" data-a="pedit" data-id="${p.id}"><div class="x"><b>${esc(p.ref)}</b> (${esc(p.initials)}) <small>· ${esc(cn(p.councilId))}<br>${esc(p.service||"Accommodation and Support")} · ${p.weekly>0?P(rateOn(p,today()))+"/wk"+(rateList(p).length?` <small>(${rateList(p).length} rate change${rateList(p).length>1?"s":""})</small>`:""):'<span class="r">no weekly rate</span>'} · ${p.start?"from "+fd(p.start):'<span class="r">no start date</span>'}${p.end?" to "+fd(p.end):""}</small></div><span class="tag ${p.active?"Paid":""}">${p.active?"Active":"Ended"}</span></div>`;
 function accessCard(){const role=SA?"Super Admin":ADM?"Editor":canW?"Contributor":"Viewer (read-only)";
@@ -181,7 +183,7 @@ function detail(i,keep){if(!keep)endEdit();
  const act=(a,l)=>`<button data-a="${a}" ${canW?"":"disabled"}>${l}</button>`;
  // days() returns negative when before due date, positive when overdue
  const chase=open(i)?(days(i)<=-3?`Due ${fd(i.dueDate)} — no chase needed yet.`:days(i)<0?"Due very soon — a friendly \"is this in the payment run?\" chase is sensible.":days(i)<14?`${days(i)} days overdue — chase ${esc(c?.email||"the council")} now.`:`${days(i)} days overdue — escalate.`):"";;
- o.dataset.id=i.id;o.dataset.sig=JSON.stringify(i);
+ o.dataset.id=i.id;o.dataset.sig=sigOf(i);
  o.innerHTML=`<div class="dh"><div style="flex:1"><small class="mono">${esc(i.number)}${i.example?" · EXAMPLE":""}</small><h2 style="margin:0">${esc(i.customer)} · ${esc(cn(i.councilId))}</h2><small>${mn(i.period)} · invoice ${fd(i.invoiceDate)} · due ${fd(i.dueDate)}</small></div><span class="tag ${s}">${s}</span><button data-a="x">✕</button></div>
  <div id="lkb"></div><div class="g k" style="margin:12px 0">${[["Total",tot(i)],["Remitted",rem(i)],["In bank",paid(i)],["Balance",bal(i)]].map(([l,v])=>`<div class="c" style="margin:0;padding:10px"><small>${l}</small><div class="mono"><b>${P(v)}</b></div></div>`).join("")}</div>
  ${awaiting(i)>0&&open(i)?`<div class="warn">${P(awaiting(i))} remitted but not yet in the bank.</div>`:""}${chase?`<div class="warn">${chase}</div>`:""}${detailExtras(i)}
@@ -203,7 +205,7 @@ const lineAmt=l=>l.mode==="wk"?r2((+l.weekly||0)/7*(+l.days||0)):l.mode==="qty"?
 const eTotal=()=>r2(E.lines.reduce((t,l)=>t+lineAmt(l),0));
 async function startEdit(i){if(!i)return;let got=true;try{got=await takeLock(i.id)}catch(e){got=true}
  if(!got){let n="Someone else";try{const g=await lockRef(i.id).get();if(g.exists&&g.data().name)n=g.data().name}catch(e){}return inform(n+" is editing invoice "+i.number+" right now. Please wait until they have saved or closed it, then try again.")}
- lkTimer=setInterval(()=>{takeLock(i.id).catch(()=>{})},12000);
+ if(lkTimer)clearInterval(lkTimer);lkTimer=setInterval(()=>{takeLock(i.id).catch(()=>{})},12000);
  E={rev:i.rev||0,id:i.id,number:i.number,customer:i.customer,councilId:i.councilId,period:i.period,invoiceDate:i.invoiceDate,dueDate:i.dueDate,po:i.po||"",ref:i.ref||"",notes:i.notes||"",locked:["Sent","Overdue","Remitted","Part-paid","Paid","Disputed"].includes(st(i)),
  lines:(i.lines||[]).map(l=>({mode:l.mode||"fixed",d:l.d,amount:l.amount,weekly:l.weekly??"",days:l.days??"",qty:l.qty??1,unit:l.unit??l.amount}))};paintEdit()}
 function lineHtml(l,x,pre="e"){
@@ -221,6 +223,7 @@ function paintEdit(){
 function calc(){if(!E)return;E.lines.forEach((l,x)=>{const e=$("#la-"+x);if(e)e.textContent=P(lineAmt(l))});const t=eTotal(),i=S.invoices.find(x=>x.id===E.id);$("#etot").textContent=P(t);
  $("#eguard").textContent=t<=.005?"Total must be above £0 — a zero or negative invoice is invalid.":(i&&t<paid(i)+adj(i)-.005?"Total is below what has already been paid or credited.":"")}
 async function saveEdit(){
+ if(!E)return;
  const i=S.invoices.find(x=>x.id===E.id);if(!i)return;const err=m=>notify(m);
  const no=E.number.trim(),L=E.lines.map(l=>({d:String(l.d||"").trim(),amount:lineAmt(l),mode:l.mode,weekly:l.mode==="wk"?+l.weekly||0:undefined,days:l.mode==="wk"?+l.days||0:undefined,qty:l.mode==="qty"?+l.qty||0:undefined,unit:l.mode==="qty"?+l.unit||0:undefined})),total=r2(L.reduce((t,l)=>t+l.amount,0));
  if(!no)return err("Enter an invoice number.");
@@ -296,7 +299,9 @@ document.addEventListener("change",e=>{const t=e.target;if(!R||view!=="batch"||R
  if(k==="placementId"){R.auto=false;R.numTouched=false;R.dueTouched=false;if(!t.value){R.customer="";R.initials=""}}
  if(k==="period"||k==="placementId"){R.fromTouched=false;R.toTouched=false}R.calcTouched=false;if(k==="period"){R.dueTouched=false;R.numTouched=false;R.advance=false}
  rAuto();render()});
-async function upd(fn,msg){const o=$("#dlg"),i=S.invoices.find(x=>x.id===o.dataset.id);if(!i)return;const n=structuredClone(i);fn(n);log(n,msg);try{await save(n);const f=$("#form");if(f)f.innerHTML="";o.dataset.sig="";xNudge();return true}catch(e){notify("Could not save: "+e.message);return false}}
+async function upd(fn,msg){const o=$("#dlg"),i=S.invoices.find(x=>x.id===o.dataset.id);if(!i)return;const n=structuredClone(i);fn(n);log(n,msg);try{await save(n);endEdit();const f=$("#form");if(f)f.innerHTML="";
+ // Use the saved copy straight away: the reload from the database takes a second or two, and an edit started before it would be refused as out of date.
+ S.invoices=S.invoices.map(x=>x.id===n.id?n:x);o.dataset.sig="";render(1);xNudge();return true}catch(e){notify("Could not save: "+e.message);return false}}
 
 const xm=x=>(x<0?"-":"")+Math.abs(+x||0).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
 function addrLines(c){const ap=String(c&&c.address||"").split(/,\s*/).filter(Boolean);return ap.length>=3?[...ap.slice(0,-3),ap.slice(-3,-1).join(", ")+" "+ap[ap.length-1]]:ap}
@@ -333,7 +338,7 @@ function auto(){
 document.addEventListener("click",async e=>{
  const t=e.target.closest("[data-v],[data-i],[data-c],[data-a],[data-fix]");if(!t)return;
  if(t.dataset.v){e.preventDefault();view=t.dataset.v;$("#dlg").close();if(view==="activity"){ACT.rows=[];ACT.done=false;actLoad()}return render()}
- if(t.dataset.fix){const[k,id]=t.dataset.fix.split(":");if(k==="c"){view="councils";editC=id;editP=null;render();return focusForm()}if(k==="p"){view="placements";editP=id;editC=null;render();return focusForm()}if(k==="s"){view="settings";return render()}if(k==="i"){const i=S.invoices.find(x=>x.id===id);return i&&detail(i)}return}
+ if(t.dataset.fix){const[k,id]=t.dataset.fix.split(":");if(k==="c"){view="councils";editC=id;editP=null;render();return focusForm()}if(k==="p"){view="placements";editP=id;editC=null;plShow(id);render();return focusForm()}if(k==="s"){view="settings";return render()}if(k==="i"){const i=S.invoices.find(x=>x.id===id);return i&&detail(i)}return}
  if(t.dataset.c){F={q:"",st:"",c:t.dataset.c,y:BP.y,m:BP.m};view="inv";return render()}
  if(t.dataset.i){const i=S.invoices.find(x=>x.id===t.dataset.i);return i&&detail(i)}
  const a=t.dataset.a,o=$("#dlg");
@@ -342,7 +347,7 @@ document.addEventListener("click",async e=>{
  if(a==="clrp"){e.preventDefault();F.y="";F.m="";return render()}
  if(a==="x")return o.close();
  if(a==="edit")return startEdit(S.invoices.find(x=>x.id===o.dataset.id));
- if(a==="ecancel"){endEdit();return render()}
+ if(a==="ecancel"){endEdit();const f=$("#form");if(f)f.innerHTML="";return render()}
  if(a==="eladd"&&E){E.lines.push({mode:"fixed",d:"",amount:"",weekly:"",days:"",qty:1,unit:""});return paintEdit()}
  if(a==="eldel"&&E){E.lines.splice(+t.dataset.l,1);return paintEdit()}
  if((a==="elup"||a==="eldown")&&E){const x=+t.dataset.l,y=x+(a==="elup"?-1:1);if(y>=0&&y<E.lines.length){[E.lines[x],E.lines[y]]=[E.lines[y],E.lines[x]];paintEdit()}return}
@@ -969,38 +974,46 @@ function impSuggest(name){const T=nameKey(name).split(" ").filter(Boolean);if(T.
  return best}
 
 /* ---------- Placements: filters ---------- */
-let PF={q:"",c:"",svc:"",st:"",rmin:"",rmax:"",from:"",to:""};
+const PF0={q:"",c:"",svc:"",st:"a",rmin:"",rmax:"",from:"",to:""};/* starts on Active only */
+let PF={...PF0};
+const pfOn=()=>Object.keys(PF0).some(k=>PF[k]!==PF0[k]);
+// Opening one placement from elsewhere: if the filters would hide it, show everything.
+function plShow(id){if(!plFiltered().some(p=>p.id===id))PF={...PF0,st:""}}
 const svcOf=p=>p.service||"Accommodation and Support";
-function plFiltered(){const q=PF.q.toLowerCase().trim();
+function plFiltered(over){const PFx={...PF,...over},q=PFx.q.toLowerCase().trim();
  return S.placements.filter(p=>{
   if(q&&!String(p.ref||"").toLowerCase().includes(q)&&String(p.initials||"").toLowerCase()!==q)return false;
-  if(PF.c&&p.councilId!==PF.c)return false;
-  if(PF.svc&&svcOf(p)!==PF.svc)return false;
-  if(PF.st==="a"&&!p.active)return false;if(PF.st==="e"&&p.active)return false;
+  if(PFx.c&&p.councilId!==PFx.c)return false;
+  if(PFx.svc&&svcOf(p)!==PFx.svc)return false;
+  if(PFx.st==="a"&&!p.active)return false;if(PFx.st==="e"&&p.active)return false;
   const w=p.weekly>0?+rateOn(p,today())||0:0;
-  if(PF.rmin!==""&&w<+PF.rmin)return false;if(PF.rmax!==""&&w>+PF.rmax)return false;
-  if(PF.from&&!(p.start&&p.start>=PF.from))return false;if(PF.to&&!(p.start&&p.start<=PF.to))return false;
+  if(PFx.rmin!==""&&w<+PFx.rmin)return false;if(PFx.rmax!==""&&w>+PFx.rmax)return false;
+  if(PFx.from&&!(p.start&&p.start>=PFx.from))return false;if(PFx.to&&!(p.start&&p.start<=PFx.to))return false;
   return true}).sort((a,b)=>String(a.ref||"").localeCompare(String(b.ref||"")))}
-function plFilters(){const svcs=[...new Set(S.placements.map(svcOf))].sort(),on=Object.values(PF).some(v=>v!=="");
+// Each choice in a filter shows how many placements it would list, with the other filters as they are.
+const plOpts=()=>({"pq-c":[["","All councils"],...S.councils.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(c=>[c.id,c.name])],"pq-svc":[["","All services"],...[...new Set(S.placements.map(svcOf))].sort().map(v=>[v,v])],"pq-st":[["","Active and ended"],["a","Active only"],["e","Ended only"]]});
+const plSel=id=>plOpts()[id].map(([v,l])=>`<option value="${esc(v)}" ${PF[PQ[id]]===v?"selected":""}>${esc(l)} (${plFiltered({[PQ[id]]:v}).length})</option>`).join("");
+function plTotals(){const n=S.placements.length,a=S.placements.filter(p=>p.active),past=a.filter(p=>p.end&&p.end<today()).length;return`Overall <b>${n}</b> · Active <b>${a.length}</b> · Ended <b>${n-a.length}</b>${past?` <small class="m">(${past} marked Active ${past===1?"has":"have"} an end date that has passed)</small>`:""}`}
+function plFilters(){const on=pfOn();
  return`<div class="g f" id="pl-f" style="margin:0 0 10px;align-items:end">
  <div><label for="pq-q">Search name</label><input id="pq-q" value="${esc(PF.q)}" placeholder="Name or initials"></div>
- <div><label for="pq-c">Council</label><select id="pq-c"><option value="">All councils</option>${S.councils.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(c=>`<option value="${c.id}" ${PF.c===c.id?"selected":""}>${esc(c.name)} (${S.placements.filter(p=>p.councilId===c.id).length})</option>`).join("")}</select></div>
- <div><label for="pq-svc">Service</label><select id="pq-svc"><option value="">All services</option>${svcs.map(v=>`<option ${PF.svc===v?"selected":""}>${esc(v)}</option>`).join("")}</select></div>
- <div><label for="pq-st">Status</label><select id="pq-st"><option value="">Active and ended</option><option value="a" ${PF.st==="a"?"selected":""}>Active only</option><option value="e" ${PF.st==="e"?"selected":""}>Ended only</option></select></div>
+ <div><label for="pq-c">Council</label><select id="pq-c">${plSel("pq-c")}</select></div>
+ <div><label for="pq-svc">Service</label><select id="pq-svc">${plSel("pq-svc")}</select></div>
+ <div><label for="pq-st">Status</label><select id="pq-st">${plSel("pq-st")}</select></div>
  <div><label>Weekly rate (£, current)</label><div style="display:flex;gap:6px;flex-direction:row"><input id="pq-rmin" type="number" min="0" step="0.01" placeholder="from" value="${esc(PF.rmin)}"><input id="pq-rmax" type="number" min="0" step="0.01" placeholder="to" value="${esc(PF.rmax)}"></div></div>
  <div><label>Start date</label><div style="display:flex;gap:6px;flex-direction:row"><input id="pq-from" type="date" value="${esc(PF.from)}" title="Started on or after"><input id="pq-to" type="date" value="${esc(PF.to)}" title="Started on or before"></div></div>
  </div><div style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><small class="m" id="pl-n"></small><button data-a="pqclear" id="pq-clear" style="${on?"":"display:none"}">Clear filters</button></div>`}
 function plList(){const L=plFiltered();setTimeout(()=>{const n=$("#pl-n");if(n)n.textContent=`Showing ${L.length} of ${S.placements.length}`+(L.length?" · "+P(L.filter(p=>p.active&&p.weekly>0).reduce((t,p)=>t+(+rateOn(p,today())||0),0))+"/wk across the active ones shown":"")},0);
  return L.map(plRow).join("")||`<p class="m">${S.placements.length?"No placements match these filters.":"None yet."}</p>`}
 const PQ={"pq-q":"q","pq-c":"c","pq-svc":"svc","pq-st":"st","pq-rmin":"rmin","pq-rmax":"rmax","pq-from":"from","pq-to":"to"};
-function plRepaint(){const el=$("#pl-list");if(el)el.innerHTML=plList()}
-document.addEventListener("input",e=>{const k=PQ[e.target.id];if(!k)return;PF[k]=e.target.value;plRepaint();const b=$("#pq-clear");if(b)b.style.display=Object.values(PF).some(v=>v!=="")?"":"none"});
+function plRepaint(){const el=$("#pl-list");if(el)el.innerHTML=plList();["pq-c","pq-svc","pq-st"].forEach(id=>{const s=$("#"+id);if(s)s.innerHTML=plSel(id)})}
+document.addEventListener("input",e=>{const k=PQ[e.target.id];if(!k)return;PF[k]=e.target.value;plRepaint();const b=$("#pq-clear");if(b)b.style.display=pfOn()?"":"none"});
 document.addEventListener("change",e=>{const k=PQ[e.target.id];if(!k||e.target.tagName!=="SELECT")return;PF[k]=e.target.value;render()});
 document.addEventListener("click",e=>{const t=e.target.closest&&e.target.closest("[data-a]");if(!t)return;
- if(t.dataset.a==="pqclear"){PF={q:"",c:"",svc:"",st:"",rmin:"",rmax:"",from:"",to:""};render()}
+ if(t.dataset.a==="pqclear"){PF={...PF0};render()}
  if(t.dataset.a==="ccust"){e.stopPropagation();const id=t.dataset.id;CX.has(id)?CX.delete(id):CX.add(id);render()}
- if(t.dataset.a==="pgo"){e.stopPropagation();view="placements";editP=t.dataset.id;editC=null;render();focusForm()}
- if(t.dataset.a==="cplf"){e.stopPropagation();view="placements";PF={q:"",c:t.dataset.id,svc:"",st:"",rmin:"",rmax:"",from:"",to:""};editP=null;render()}},true);
+ if(t.dataset.a==="pgo"){e.stopPropagation();view="placements";editP=t.dataset.id;editC=null;plShow(editP);render();focusForm()}
+ if(t.dataset.a==="cplf"){e.stopPropagation();view="placements";PF={...PF0,c:t.dataset.id,st:""};editP=null;render()}},true);
 
 /* ---------- Councils: customers under each council ---------- */
 const CX=new Set();
@@ -1158,7 +1171,7 @@ function welcomeCard(){const h=new Date().getHours(),g=h<12?"Good morning":h<18?
 function termsHint(cid){const c=S.councils.find(x=>x.id===cid);if(!c)return"council default";return c.dueRule==="month-end"?"council default: end of service month":"council default: "+(c.terms??15)+" days"}
 document.addEventListener("change",e=>{if(e.target.id!=="pf-council")return;const t=$("#pf-terms");if(t)t.placeholder=termsHint(e.target.value)});
 // Invoice window: the button whose form is open stays dark (the CSS drops it once the form closes).
-document.addEventListener("click",e=>{const b=e.target.closest(".iact button");if(!b||!["remit","pay","cred","edit","chs","fup","disp","undisp"].includes(b.dataset.a))return;b.parentNode.querySelectorAll(".on").forEach(x=>x.classList.remove("on"));b.classList.add("on")});
+document.addEventListener("click",e=>{const b=e.target.closest(".iact button");if(!b||!["remit","pay","cred","edit","chs","fup","disp","undisp"].includes(b.dataset.a))return;if(E&&b.dataset.a!=="edit")endEdit();b.parentNode.querySelectorAll(".on").forEach(x=>x.classList.remove("on"));b.classList.add("on")});
 /* ---------- Xero sync, part 1: invoices go to Xero ----------
    The server function "xero-sync" does the sending (supabase/functions/xero-sync). The portal only:
    saves the settings (settings/main.xero), asks the server to run straight after an invoice changes,
