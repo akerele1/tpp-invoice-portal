@@ -152,3 +152,17 @@ test.describe("Roles", () => {
     await expect(page.locator("#main")).not.toContainText("read-only");
   });
 });
+
+test("the clicked invoice button stays dark while its form is open", async ({ page }) => {
+  await openApp(page); await openInvoice(page, "i-sent");
+  const bg = (a) => act(page, a).evaluate((b) => { b.getAnimations().forEach((x) => x.finish()); return getComputedStyle(b).backgroundColor; });
+  const DARK = "rgb(11, 15, 20)", LIGHT = "rgb(220, 240, 248)";
+  expect(await bg("fup")).toBe(LIGHT);
+  await act(page, "fup").click(); await page.mouse.move(0, 0);
+  await expect.poll(() => bg("fup")).toBe(DARK);
+  await act(page, "disp").click(); await page.mouse.move(0, 0);
+  await expect.poll(() => bg("disp")).toBe(DARK);
+  await expect.poll(() => bg("fup")).toBe(LIGHT);
+  await act(page, "fclose").click(); await page.mouse.move(0, 0);
+  await expect.poll(() => bg("disp")).toBe(LIGHT);
+});
