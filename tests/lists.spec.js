@@ -163,3 +163,68 @@ test("Dashboard counts drafts and approved invoices separately, matching the Inv
   await page.locator("#fs").selectOption("Draft");
   await expect(page.locator("table.il tbody tr")).toHaveCount(0);
 });
+
+test.describe("Dashboard figures open the matching invoices", () => {
+  const tile = (page, name) => page.locator("button.tile", { hasText: name });
+  const list = (page) => page.locator("table.il tbody tr td:first-child").allInnerTexts();
+  const rem = (amount) => [{ date: "2026-12-10", amount, ref: "RA" }];
+  const set = (s) => { // remittances on invoices whose status is not "Remitted"
+    const by = (id) => s.invoices.find((i) => i.id === id);
+    by("i-over").remittances = rem(600);                                              // Overdue
+    by("i-part").remittances = rem(1000);                                             // Part-paid: 400 banked, 600 awaited
+    by("i-disp").remittances = rem(250);                                              // Disputed
+    by("i-paid").remittances = rem(1000);                                             // Paid: nothing awaited
+    by("i-canc").remittances = rem(1000);                                             // Cancelled: not counted
+  };
+
+  test("Remitted, not in bank agrees with the Invoices tab, whatever the status", async ({ page }) => {
+    await openApp(page, { mutate: set });
+    await expect(tile(page, "Remitted, not in bank").locator(".big")).toHaveText("£2,450.00");
+    await expect(tile(page, "Remitted, not in bank")).toContainText("4 invoices");
+    await tile(page, "Remitted, not in bank").click();
+    await expect(page.locator("#fs")).toHaveValue("rnb");
+    expect((await list(page)).sort()).toEqual(["DI001", "OV001", "PP001", "RE001"]);
+    await expect(page.locator("#main")).toContainText("4 invoices · £2,450.00 remitted, not in bank");
+    await expect(page.locator('tr[data-i="i-over"]')).toContainText("£600.00 remitted");
+  });
+
+  test("every figure shows the same amount and invoices after clicking", async ({ page }) => {
+    await openApp(page, { mutate: set });
+    for (const [name, value, text] of [["Still to collect", "open", "balance "], ["Overdue", "Overdue", "balance "], ["Banked this month", "mon", ""], ["Not yet sent", "uns", ""]]) {
+      await nav(page, "Dashboard");
+      const big = await tile(page, name).locator(".big").innerText();
+      await tile(page, name).click();
+      await expect(page.locator("#fs")).toHaveValue(value);
+      if (value === "uns") await expect(page.locator("table.il tbody tr")).toHaveCount(Number(big));
+      else await expect(page.locator("#main")).toContainText(text + big);
+    }
+  });
+
+  test("a figure clears old filters, and works from the keyboard", async ({ page }) => {
+    await openApp(page, { mutate: set }); await nav(page, "Invoices");
+    await page.locator("#q").fill("zzz"); await nav(page, "Dashboard");
+    await tile(page, "Overdue").focus(); await page.keyboard.press("Enter");
+    await expect(page.locator("#q")).toHaveValue("");
+    expect((await list(page)).sort()).toEqual(["OV001", "PP002"]);
+  });
+});
+
+test("Invoices: service month filter, and the buttons on their own row", async ({ page }) => {
+  await openApp(page, { mutate: (s) => { s.invoices.forEach((i) => { i.period = "2026-11"; }); s.invoices[0].period = "2026-12"; s.invoices[1].period = "2025-12"; } });
+  await nav(page, "Invoices");
+  await expect(page.locator("#fp option")).toHaveText(["All", "All of 2026", "December 2026", "November 2026", "All of 2025", "December 2025"]);
+  const n = page.locator("table.il tbody tr"), total = await n.count();
+  await page.locator("#fp").selectOption("2026-12"); await expect(n).toHaveCount(1);
+  await expect(page.locator("#fp")).toBeFocused();
+  await page.locator("#fp").selectOption("2026-"); await expect(n).toHaveCount(total - 1);
+  await page.locator("#fp").selectOption("2026-11"); await page.locator("#fs").selectOption("Paid"); await expect(n).toHaveCount(2);
+  await page.locator("#fs").selectOption(""); await page.locator("#fp").selectOption(""); await expect(n).toHaveCount(total);
+  const f = await page.locator("#fc").boundingBox(), b = await page.locator('[data-a="alopen"]').boundingBox(), c = await page.locator('[data-a="csv"]').boundingBox();
+  expect(b.y).toBeGreaterThan(f.y + f.height); expect(Math.abs(b.y - c.y)).toBeLessThan(2);
+  // A period chosen on the Dashboard carries over, including "December, all years"
+  await nav(page, "Dashboard");
+  await page.locator('[data-bp="m"]').selectOption("12");
+  await page.locator('.bcr[data-c="c-afc"]').click();
+  await expect(page.locator("#fp option:checked")).toHaveText("December (all years)");
+  await expect(n).toHaveCount(2);
+});
