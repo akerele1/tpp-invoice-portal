@@ -149,3 +149,17 @@ test.describe("Invoices table", () => {
     expect(await page.locator("table.il").evaluate((t) => t.scrollWidth <= t.clientWidth + 1 && t.getBoundingClientRect().right <= innerWidth)).toBe(true);
   });
 });
+
+test("Dashboard counts drafts and approved invoices separately, matching the Invoices filter", async ({ page }) => {
+  await openApp(page, { mutate: (s) => { s.invoices.forEach((i) => { if (i.status === "Draft") i.status = "Approved"; }); } });
+  const n = await page.evaluate(() => S.invoices.filter((i) => i.status === "Approved").length);
+  expect(n).toBeGreaterThan(0);
+  const tile = page.locator(".g.k > .c", { hasText: "Not yet sent" });
+  await expect(tile.locator(".big")).toHaveText(String(n));
+  await expect(tile).toContainText(`0 to approve · ${n} to send`);
+  await nav(page, "Invoices");
+  await page.locator("#fs").selectOption("Approved");
+  await expect(page.locator("table.il tbody tr")).toHaveCount(n);
+  await page.locator("#fs").selectOption("Draft");
+  await expect(page.locator("table.il tbody tr")).toHaveCount(0);
+});
