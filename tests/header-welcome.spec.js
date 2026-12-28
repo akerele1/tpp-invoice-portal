@@ -10,7 +10,7 @@ test("header shows initials, name and a friendly role; Dashboard greets by first
   await expect(page.locator("#who .who-t b")).toHaveText("Test User");
   await expect(page.locator("#who .rtag")).toHaveText("★ Super Admin");
   await expect(page.locator(".welcome h2")).toHaveText(/^Good (morning|afternoon|evening), Test 👋$/);
-  await expect(page.locator(".welcome p")).toHaveText("Monday 21 December 2026");
+  await expect(page.locator(".welcome p")).toHaveText("Monday 21 December 2026 · 2 invoices are overdue");
   // The date starts exactly under the greeting's first letter.
   const textLeft = (sel) => page.locator(sel).evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().left; });
   expect(Math.abs(await textLeft(".welcome h2") - await textLeft(".welcome p"))).toBeLessThan(1);

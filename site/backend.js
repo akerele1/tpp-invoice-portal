@@ -13,13 +13,13 @@
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   var gate = document.createElement("div");
   gate.id = "gate";
-  gate.style.cssText = "position:fixed;inset:0;z-index:99999;background:#0b2545;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
+  gate.style.cssText = "position:fixed;inset:0;z-index:99999;background:#f1f2f5;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
   function showGate(html) {
-    gate.innerHTML = '<div style="background:#fff;max-width:420px;width:100%;border-radius:14px;padding:28px;box-shadow:0 10px 40px rgba(0,0,0,.35);text-align:center">' +
-      '<div style="font-size:12px;letter-spacing:.12em;color:#5b6b82">THE PROSPERING PLACE</div><h1 style="margin:4px 0 16px;font-size:22px;color:#0b2545">Invoice Portal</h1>' + html + '</div>';
+    gate.innerHTML = '<div style="background:#fff;max-width:420px;width:100%;border-radius:20px;padding:28px;box-shadow:0 10px 40px rgba(20,28,45,.12);text-align:center">' +
+      '<div style="font-size:14px;color:#5a616c">The Prospering Place</div><h1 style="margin:4px 0 16px;font-size:22px;color:#16181d">Invoice Portal</h1>' + html + '</div>';
     if (!gate.parentNode) document.body.appendChild(gate);
   }
-  var BTN = "display:inline-block;padding:11px 18px;border-radius:8px;border:0;background:#0b2545;color:#fff;font-size:15px;cursor:pointer;margin-top:6px";
+  var BTN = "display:inline-block;padding:11px 18px;border-radius:11px;border:0;background:#0a62d0;color:#fff;font-size:15px;cursor:pointer;margin-top:6px";
   function loginScreen(msg) {
     showGate((msg ? '<p style="color:#b42318;margin:0 0 12px">' + esc(msg) + '</p>' : '') +
       '<p style="color:#334;margin:0 0 14px">Sign in with your <b>@' + esc(DOMAIN) + '</b> Google account.</p>' +

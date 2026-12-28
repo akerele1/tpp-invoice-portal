@@ -76,18 +76,18 @@ test("How to use is available to Viewers", async ({ page }) => {
 });
 
 test.describe("Theme", () => {
-  test("uses the teal glass theme, with black primary buttons", async ({ page }) => {
+  test("plain light background, white cards and menu, blue main buttons", async ({ page }) => {
     await openApp(page);
     const st = await page.evaluate(() => ({
-      body: getComputedStyle(document.body).backgroundImage,
+      body: getComputedStyle(document.body).backgroundColor,
       header: getComputedStyle(document.querySelector("header")).backgroundColor,
-      card: getComputedStyle(document.querySelector(".c")).backdropFilter,
+      card: getComputedStyle(document.querySelector(".tile")).backgroundColor,
     }));
-    expect(st.body).toContain("radial-gradient");
-    expect(st.header).toBe("rgba(14, 44, 58, 0.82)");
-    expect(st.card).toContain("blur");
+    expect(st.body).toBe("rgb(241, 242, 245)");
+    expect(st.header).toBe("rgb(255, 255, 255)");
+    expect(st.card).toBe("rgb(255, 255, 255)");
     await nav(page, "Raise invoices");
-    expect(await page.locator('[data-a="rcreate"]').evaluate((b) => getComputedStyle(b).backgroundColor)).toBe("rgb(11, 15, 20)");
+    expect(await page.locator('[data-a="rcreate"]').evaluate((b) => getComputedStyle(b).backgroundColor)).toBe("rgb(10, 98, 208)");
   });
   test("the printable invoice stays plain white", async ({ page }) => {
     await openApp(page);

@@ -26,7 +26,7 @@ test.describe("Status rules (today = 21 Dec 2026)", () => {
     test(`${id} shows ${s}`, async ({ page }) => { await expect(tag(page, id)).toHaveText(s); });
   }
   test("Overdue invoices put a dot on the Invoices tab", async ({ page }) => {
-    await expect(page.locator('#nav button[data-v="inv"]')).toContainText("●");
+    await expect(page.locator('#nav button[data-v="inv"]')).toContainText("2"); // how many are overdue;
   });
 });
 
@@ -156,7 +156,7 @@ test.describe("Roles", () => {
 test("the clicked invoice button stays dark while its form is open", async ({ page }) => {
   await openApp(page); await openInvoice(page, "i-sent");
   const bg = (a) => act(page, a).evaluate((b) => { b.getAnimations().forEach((x) => x.finish()); return getComputedStyle(b).backgroundColor; });
-  const DARK = "rgb(11, 15, 20)", LIGHT = "rgb(220, 240, 248)";
+  const DARK = "rgb(22, 24, 29)", LIGHT = "rgb(223, 236, 251)";
   expect(await bg("fup")).toBe(LIGHT);
   await act(page, "fup").click(); await page.mouse.move(0, 0);
   await expect.poll(() => bg("fup")).toBe(DARK);

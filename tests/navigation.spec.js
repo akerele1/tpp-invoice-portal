@@ -48,3 +48,41 @@ test("a page someone can't see falls back to the Dashboard", async ({ page }) =>
   await expect(page.locator('#nav button[data-v="activity"]')).toHaveCount(0);
   expect(page.__errors).toEqual([]);
 });
+
+test.describe("Menu", () => {
+  test("on a computer it sits down the left, with the page beside it", async ({ page }) => {
+    await openApp(page);
+    await expect(page.locator("#menu")).toBeHidden();
+    const h = await page.locator("header").boundingBox(), m = await page.locator("#main").boundingBox();
+    expect(h.x + h.width).toBeLessThan(m.x + 17); expect(h.height).toBeGreaterThan(800);
+    await expect(page.locator('#nav [aria-current="page"]')).toHaveText("Dashboard");
+  });
+  test("on a phone it opens from a button and closes after choosing a page", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await openApp(page);
+    await expect(page.locator("#nav")).toBeHidden();
+    await page.locator("#menu").click();
+    await expect(page.locator("#nav")).toBeVisible(); await expect(page.locator("#who")).toBeVisible();
+    await page.keyboard.press("Escape"); await expect(page.locator("#nav")).toBeHidden();
+    await page.locator("#menu").click(); await page.locator('#nav [data-v="placements"]').click();
+    await expect(page.locator("#nav")).toBeHidden();
+    await expect(page.locator(".pt h1")).toHaveText("Placements");
+  });
+  test("no page runs off the side, on a phone, tablet or computer", async ({ page }) => {
+    await openApp(page, { role: "admin" });
+    for (const width of [390, 800, 1010, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const v of ["dash", "inv", "batch", "councils", "placements", "settings", "auto", "activity", "help"]) {
+        await page.evaluate((h) => { location.hash = h; }, v);
+        await onTab(page, v);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${v} at ${width}px`).toBeLessThanOrEqual(0);
+      }
+    }
+  });
+  test("Dashboard buttons: Record payment and Raise invoices", async ({ page }) => {
+    await openApp(page);
+    await page.locator('.welcome [data-a="alopen"]').click(); await expect(page.locator("#dlg")).toBeVisible();
+    await page.evaluate(() => document.querySelector("#dlg").close());
+    await page.locator('.welcome [data-v="batch"]').click(); await onTab(page, "batch");
+  });
+});
