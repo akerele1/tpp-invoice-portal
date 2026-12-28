@@ -64,12 +64,16 @@ async function openApp(page, { role = "editor", today = TODAY, mutate } = {}) {
   page.on("pageerror", (e) => errors.push(e.message));
   page.__errors = errors;
   await page.goto(BASE);
-  await expect(page.locator("#nav button").first()).toBeVisible();
+  await expect(page.locator("#nav button").first()).toBeAttached(); // on a phone the menu is closed until its button is pressed
   return page;
 }
 
-const NAV = { "Dashboard": "dash", "Invoices": "inv", "Raise invoices": "batch", "Councils": "councils", "Placements": "placements", "Settings": "settings", "Automation": "auto", "Activity log": "activity", "How to use": "help" };
-const nav = (page, label) => page.locator(`#nav button[data-v="${NAV[label]}"]`).click();
+const NAV = { "Dashboard": "dash", "Invoices": "inv", "Raise invoices": "batch", "Councils": "councils", "Placements": "placements", "Settings": "settings", "Automation": "auto", "Activity log": "activity", "How to use": "help", "Reports": "reports" };
+const nav = async (page, label) => {
+  const menu = page.locator("#menu");
+  if (await menu.isVisible() && await menu.getAttribute("aria-expanded") === "false") await menu.click();
+  await page.locator(`#nav button[data-v="${NAV[label]}"]`).click();
+};
 
 async function openSingle(page) {
   await nav(page, "Raise invoices");
