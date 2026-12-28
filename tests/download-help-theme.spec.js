@@ -81,13 +81,28 @@ test.describe("Theme", () => {
     const st = await page.evaluate(() => ({
       body: getComputedStyle(document.body).backgroundColor,
       header: getComputedStyle(document.querySelector("header")).backgroundColor,
-      card: getComputedStyle(document.querySelector(".tile")).backgroundColor,
+      card: getComputedStyle(document.querySelector("#main .prog")).backgroundColor,
     }));
     expect(st.body).toBe("rgb(241, 242, 245)");
     expect(st.header).toBe("rgb(255, 255, 255)");
     expect(st.card).toBe("rgb(255, 255, 255)");
     await nav(page, "Raise invoices");
     expect(await page.locator('[data-a="rcreate"]').evaluate((b) => getComputedStyle(b).backgroundColor)).toBe("rgb(10, 98, 208)");
+  });
+  test("the five Dashboard boxes are each filled with their own colour, and stay easy to read", async ({ page }) => {
+    await openApp(page);
+    const boxes = await page.locator(".tile.fill").evaluateAll((L) => {
+      const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      return L.map((t) => {
+        const bg = getComputedStyle(t).backgroundColor;
+        return { go: t.dataset.go, bg, low: Math.min(...[".tl", ".big", "small"].map((q) => { const x = lum(getComputedStyle(t.querySelector(q)).color), y = lum(bg); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); })) };
+      });
+    });
+    expect(boxes.map((b) => [b.go, b.bg])).toEqual([["open", "rgb(207, 226, 249)"], ["Overdue", "rgb(248, 208, 212)"], ["rnb", "rgb(251, 223, 180)"], ["mon", "rgb(200, 235, 210)"], ["uns", "rgb(226, 210, 245)"]]);
+    for (const b of boxes) expect(b.low).toBeGreaterThan(4.5);
+    const od = page.locator('.tile[data-go="Overdue"]');
+    await od.hover();
+    await expect(od).toHaveCSS("background-color", "rgb(248, 208, 212)"); // pointing at a box keeps its colour
   });
   test("the printable invoice stays plain white", async ({ page }) => {
     await openApp(page);

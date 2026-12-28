@@ -100,3 +100,30 @@ test("Dashboard and Reports work with nothing owed or raised", async ({ page }) 
   await nav(page, "Reports");
   await expect(page.locator("#main .f .big")).toHaveText(["£0.00", "£0.00", "£0.00"]);
 });
+
+test("Reports for all years: totals match the Dashboard, newest first, and export as CSV", async ({ page }) => {
+  await openApp(page, { mutate: (s) => { const p = s.invoices.find((i) => i.id === "i-paid"); p.period = "2025-12"; p.payments[0].date = "2026-01-15"; } });
+  const raised = money(await page.locator('.bct [data-l="Raised"]').innerText()), owed = await page.locator('[data-go="open"].tile .big').innerText();
+  await nav(page, "Reports");
+  await expect(page.locator("#rp-y option")).toHaveText(["All", "2026", "2025"]);
+  await expect(page.locator("#rp-y")).toHaveValue("2026");
+  await page.locator("#rp-y").selectOption("all");
+  await expect(page.locator("#main .f .big")).toHaveText([raised, "£2,700.00", owed]);
+  const y = page.locator("table.rt").nth(0), m = page.locator("table.rt").nth(1);
+  await expect(y.locator("tbody tr")).toHaveText([/^2026.*£2,700\.00$/, "2025£1,000.00£0.00"]);
+  await expect(y.locator("tfoot td")).toHaveText([raised, "£2,700.00"]);
+  await expect(m.locator("tbody tr")).toHaveCount(13);
+  await expect(m.locator("tbody th").first()).toHaveText("December 2026"); await expect(m.locator("tbody th").last()).toHaveText("December 2025");
+  await page.locator('[data-a="repcsv"]').click();
+  await expect.poll(() => page.evaluate(() => window.__lastDownload && window.__lastDownload.filename)).toBe("report-all-years.csv");
+  expect((await page.evaluate(() => window.__lastDownload.data)).split("\n")).toHaveLength(15); // heading, 13 months, total
+  await page.locator('#main [data-go="open"]').click();
+  await expect(page.locator("#fp")).toHaveValue(""); await expect(head(page)).toContainText("balance " + owed);
+});
+
+test("Placement filters: one labelled box each, lined up in rows", async ({ page }) => {
+  await openApp(page); await nav(page, "Placements");
+  await expect(page.locator("#pl-f label")).toHaveText(["Search name", "Council", "Service", "Status", "Weekly rate from (£)", "Weekly rate to (£)", "Started on or after", "Started on or before"]);
+  const box = await page.locator("#pl-f input, #pl-f select").evaluateAll((L) => L.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; }));
+  expect(new Set(box.slice(0, 4).map(String)).size).toBe(1); expect(new Set(box.slice(4).map(String)).size).toBe(1);
+});

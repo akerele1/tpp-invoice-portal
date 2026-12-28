@@ -211,5 +211,7 @@
       });
     }).catch(function (e) { fatal("Could not start: " + e.message); });
   }
+  // Going Back can bring up the browser's saved copy of the sign-in screen. Load it afresh, so someone still signed in goes straight in.
+  addEventListener("pageshow", function (e) { if (e.persisted && gate && gate.isConnected) location.reload(); });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();
