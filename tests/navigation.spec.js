@@ -40,6 +40,21 @@ test("the browser back button moves between pages", async ({ page }) => {
   await onTab(page, "inv");
 });
 
+test("back and forward follow the menu and the Dashboard boxes", async ({ page }) => {
+  await openApp(page);
+  const start = await page.evaluate(() => history.length);
+  await nav(page, "Councils");
+  await nav(page, "Reports");
+  await nav(page, "Reports"); // the same page again adds no extra step
+  await nav(page, "Dashboard");
+  await page.locator('.tile[data-go="Overdue"]').click();
+  await onTab(page, "inv");
+  expect(await page.evaluate(() => history.length)).toBe(start + 4);
+  for (const v of ["dash", "reports", "councils", "dash"]) { await page.goBack(); await onTab(page, v); }
+  for (const v of ["councils", "reports"]) { await page.goForward(); await onTab(page, v); }
+  expect(page.__errors).toEqual([]);
+});
+
 test("a page someone can't see falls back to the Dashboard", async ({ page }) => {
   await openApp(page, { role: "contributor" });
   await page.goto("http://tpp.test/#activity");
@@ -56,6 +71,21 @@ test.describe("Menu", () => {
     const h = await page.locator("header").boundingBox(), m = await page.locator("#main").boundingBox();
     expect(h.x + h.width).toBeLessThan(m.x + 17); expect(h.height).toBeGreaterThan(800);
     await expect(page.locator('#nav [aria-current="page"]')).toHaveText("Dashboard");
+  });
+  test("starts open, folds to icons to give the page more room, and remembers the choice", async ({ page }) => {
+    await openApp(page);
+    const left = async () => (await page.locator("#main .tile").first().boundingBox()).x;
+    const edge = async () => { const h = await page.locator("header").boundingBox(); return h.x + h.width; };
+    await expect(page.locator("#fold")).toHaveAttribute("aria-expanded", "true");
+    expect(await left() - await edge()).toBeLessThanOrEqual(18);
+    await page.setViewportSize({ width: 1850, height: 900 });                       // still close on a wide screen
+    expect(await left() - await edge()).toBeLessThanOrEqual(18);
+    await page.locator("#fold").click();
+    await expect.poll(edge).toBeLessThan(100); await expect.poll(async () => await left() - await edge()).toBeLessThanOrEqual(18);
+    await page.getByRole("button", { name: "Placements" }).click(); await onTab(page, "placements");   // icons keep their names
+    await page.reload();
+    await expect(page.locator("#fold")).toHaveAttribute("aria-expanded", "false");
+    await page.locator("#fold").click(); await expect.poll(edge).toBeGreaterThan(200);
   });
   test("on a phone it opens from a button and closes after choosing a page", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
