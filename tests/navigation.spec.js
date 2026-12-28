@@ -69,13 +69,15 @@ test.describe("Menu", () => {
     await expect(page.locator(".pt h1")).toHaveText("Placements");
   });
   test("no page runs off the side, on a phone, tablet or computer", async ({ page }) => {
+    test.slow(); // many pages and widths
     await openApp(page, { role: "admin" });
-    for (const width of [390, 800, 1010, 1280]) {
+    for (const width of [390, 800, 910, 1010, 1160, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       for (const v of ["dash", "inv", "batch", "reports", "councils", "placements", "settings", "auto", "activity", "help"]) {
         await page.evaluate((h) => { location.hash = h; }, v);
         await onTab(page, v);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${v} at ${width}px`).toBeLessThanOrEqual(0);
+        if (v === "inv") expect(await page.locator(".ilw").evaluate((e) => e.scrollWidth - e.clientWidth), `invoice table at ${width}px`).toBeLessThanOrEqual(1);
       }
     }
   });
