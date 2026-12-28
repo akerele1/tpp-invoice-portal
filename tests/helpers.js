@@ -68,7 +68,7 @@ async function openApp(page, { role = "editor", today = TODAY, mutate } = {}) {
   return page;
 }
 
-const NAV = { "Dashboard": "dash", "Invoices": "inv", "Raise invoices": "batch", "Councils": "councils", "Placements": "placements", "Settings": "settings", "Automation": "auto", "Activity log": "activity", "How to use": "help" };
+const NAV = { "Dashboard": "dash", "Invoices": "inv", "Raise invoices": "batch", "Councils": "councils", "Placements": "placements", "Settings": "settings", "Automation": "auto", "Activity log": "activity", "How to use": "help", "Reports": "reports" };
 const nav = async (page, label) => {
   const menu = page.locator("#menu");
   if (await menu.isVisible() && await menu.getAttribute("aria-expanded") === "false") await menu.click();

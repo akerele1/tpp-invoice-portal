@@ -72,7 +72,7 @@ test.describe("Menu", () => {
     await openApp(page, { role: "admin" });
     for (const width of [390, 800, 1010, 1280]) {
       await page.setViewportSize({ width, height: 800 });
-      for (const v of ["dash", "inv", "batch", "councils", "placements", "settings", "auto", "activity", "help"]) {
+      for (const v of ["dash", "inv", "batch", "reports", "councils", "placements", "settings", "auto", "activity", "help"]) {
         await page.evaluate((h) => { location.hash = h; }, v);
         await onTab(page, v);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${v} at ${width}px`).toBeLessThanOrEqual(0);
