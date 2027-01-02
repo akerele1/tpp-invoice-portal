@@ -14,9 +14,9 @@ const base = { councilId: "c1", customer: "A B", po: "PO-1", invoiceDate: "2026-
 test.describe("Xero sync (server logic)", () => {
   test("settings default to off, 1 Jan 2027, account 200, No VAT", async () => {
     const { cfgOf } = await load();
-    expect(cfgOf({})).toEqual({ on: false, start: "2027-01-01", account: "200", tax: "NONE" });
+    expect(cfgOf({})).toEqual({ on: false, start: "2027-01-01", account: "200", tax: "NONE", pay: false });
     expect(cfgOf({ xero: { on: "yes", start: "bad" } })).toMatchObject({ on: false, start: "2027-01-01" });
-    expect(cfgOf({ xero: ON })).toEqual(ON);
+    expect(cfgOf({ xero: ON })).toEqual({ ...ON, pay: false });
   });
 
   test("builds an AUTHORISED, no-VAT Xero invoice whose lines add up to the portal total", async () => {
@@ -109,7 +109,7 @@ test.describe("Xero sync (portal)", () => {
     await page.locator("#askY").click();
     await expectToast(page, "Xero sending is on");
     const s = (await mockAll(page, "settings")).find((x) => x.id === "main");
-    expect(s.xero).toEqual({ on: true, start: "2026-12-01", account: "200", tax: "NONE" });
+    expect(s.xero).toEqual({ on: true, start: "2026-12-01", account: "200", tax: "NONE", pay: false });
     expect(s.company).toBe("Test Co"); // other settings kept
     await page.locator('#xs [data-a="xtest"]').click();
     await expectToast(page, "Connected to Test Org Ltd");

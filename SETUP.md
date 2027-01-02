@@ -240,7 +240,7 @@ account 200 Sales, No VAT, as an *Awaiting payment* invoice. Editing it in the p
 cancelling it voids it in Xero. Drafts never go. Invoices dated before the start date go in once, with the
 **Xero opening balance** file. The portal asks the server to send straight after each change, and the
 server also checks every hour (20 past). Each invoice shows **✓ in Xero**, or why Xero refused it, with
-**Try again**. Payments still come back by hand until part 2.
+**Try again**. Payments come back with part 2 (section 17).
 
 **Cost.** Xero charges a monthly fee for a Custom Connection. Supabase: nothing extra (about 24 runs a day).
 
@@ -282,6 +282,25 @@ Run `supabase/11_close_delete_gaps.sql` once in the SQL Editor. It changes no ex
   invoice into an edit lock and delete it without the Activity log showing it.
 * Only a Super Admin can set an invoice back to Draft. Before, an Editor could do that to a sent invoice and
   then delete it as a Draft.
+
+## 17. Xero part 2: payments come back to the portal
+
+**What it does.** When **Bring payments back** is On, every hour the server reads the customer payments that
+were matched to the bank in Xero and adds them to the same invoices in the portal, including the
+opening-balance invoices (found by invoice number). Only payments dated from the start date count.
+* Each one carries Xero's payment ID, so it can't be added twice. One typed in by hand for the same amount is linked.
+* A payment that would take an invoice over its total, or has no matching invoice, is listed to check, not added.
+* If a match is undone in Xero, the payment is taken off here (one typed in by hand is left, with a note).
+* It never changes anything in Xero. Credits, overpayments and prepayments applied in Xero don't come across.
+
+**Set it up** (no database change is needed):
+1. Merge the website release.
+2. Deploy the program again: `npx supabase functions deploy xero-sync --no-verify-jwt --remote=<your ref>`.
+3. Settings → Xero connection → **Preview payments**. Nothing is changed. If Xero won't allow it, give the
+   connection permission to read payments (`accounting.payments.read`) in the Xero developer page and authorise it again.
+4. If the preview looks right: **Bring payments back** → On → **Save**.
+
+**To stop it:** set it to Off. Payments already brought back stay.
 
 ## What changed from the Claude version
 

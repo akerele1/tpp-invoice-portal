@@ -1,6 +1,6 @@
 // Supabase Edge Function: xero-sync
-// Sends portal invoices to Xero through a Xero "Custom Connection" (part 1 of the Xero work).
-// What is sent, and when: see xero.js.
+// Part 1: sends portal invoices to Xero through a Xero "Custom Connection". What is sent, and when: see xero.js.
+// Part 2: brings payments matched in Xero back to the portal, when that is switched On too: see payments.js.
 //
 // Called three ways:
 //   1. By the hourly schedule (migration 10) with the x-cron-secret header.
@@ -16,10 +16,12 @@
 // SUPABASE_URL and the server key are provided by Supabase automatically.
 //
 // What it writes: one record per invoice in the "xero" collection (xero/<invoice id>) saying what Xero
-// holds, and settings/xero-status for the last run. It never changes the invoices themselves.
+// holds, and settings/xero-status for the last run. Part 1 never changes the invoices themselves; part 2
+// adds to (or takes off) their bank payments, and only if nobody has saved the invoice in the meantime.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { cfgOf, plan, toXero, xeroError, MAX_PER_RUN } from "./xero.js";
+import { pullPayments } from "./payments.js";
 
 const env = (k: string, d = "") => Deno.env.get(k) ?? d;
 function serverKey(): string {
@@ -85,7 +87,7 @@ Deno.serve(async (req) => {
     const { data: m, error: me } = await db.from("members").select("role,active").eq("email", email).maybeSingle();
     if (me) return reply(500, { error: "The Xero program could not read the members list: " + me.message });
     if (!m || !m.active || (domain && email.split("@")[1] !== domain) || (RANK[m.role] || 0) < 2) return reply(403, { error: "Only active team members who can raise invoices can send them to Xero." });
-    mode = body && (body.test || body.testInvoice || body.deleteTest) ? "test" : "user";
+    mode = body && (body.test || body.testInvoice || body.deleteTest || body.previewPayments) ? "test" : "user";
     if (mode === "test" && (RANK[m.role] || 0) < 3) return reply(403, { error: "Only Editors and Super Admins can test the Xero connection." });
   }
 
@@ -99,6 +101,39 @@ Deno.serve(async (req) => {
   try { settings = await getDoc("settings/main"); status = await getDoc("settings/xero-status"); }
   catch (e) { return reply(500, { error: "The Xero program could not read the portal settings: " + msg(e) }); }
   const cfg = cfgOf(settings);
+
+  const rows = async (col: string) => {
+    const out: any[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await db.from("docs").select("id,data").eq("collection", col).order("path").range(from, from + 999);
+      if (error) throw error;
+      out.push(...data.map((r: any) => ({ ...r.data, id: r.id })));
+      if (data.length < 1000) return out;
+    }
+  };
+  const payments = async (tok: string, dry: boolean) => {
+    const [invoices, stateRows] = await Promise.all([rows("invoices"), rows("xero")]);
+    return pullPayments({
+      xero: (method: string, path: string) => xero(tok, method, path),
+      invoices, states: Object.fromEntries(stateRows.map((s) => [s.id, s])), cfg, dry,
+      today: new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()),
+      // Saved only if the invoice is still the version that was read (same "rev" check the portal uses).
+      saveInvoice: async (inv: any, oldRev: any) => {
+        const { id, ...data } = inv;
+        data.rev = (+oldRev || 0) + 1;
+        const q = db.from("docs").update({ data }).eq("path", "invoices/" + id);
+        const { data: hit, error } = await (oldRev == null ? q.is("data->>rev", null) : q.eq("data->>rev", String(oldRev))).select("path");
+        if (error) throw error;
+        return (hit || []).length === 1;
+      },
+    });
+  };
+
+  // ---- "Preview payments": what part 2 would change, without changing anything. Works while it is Off.
+  if (mode === "test" && body.previewPayments) {
+    try { return reply(200, { ok: true, ...(await payments(await xeroToken(), true)) }); }
+    catch (e) { return reply(502, { error: msg(e) }); }
+  }
 
   // ---- "Send a test draft": the chosen invoice, exactly as it would go, but as a DRAFT numbered TEST-…
   // (drafts don't touch the accounts). Works even while sending is Off, for any date.
@@ -160,15 +195,6 @@ Deno.serve(async (req) => {
   const done = { created: 0, updated: 0, voided: 0, failed: 0, waiting: 0 };
   let runError = "";
   try {
-    const rows = async (col: string) => {
-      const out: any[] = [];
-      for (let from = 0; ; from += 1000) {
-        const { data, error } = await db.from("docs").select("id,data").eq("collection", col).order("path").range(from, from + 999);
-        if (error) throw error;
-        out.push(...data.map((r: any) => ({ id: r.id, ...r.data })));
-        if (data.length < 1000) return out;
-      }
-    };
     const [invoices, councils, stateRows] = await Promise.all([rows("invoices"), rows("councils"), rows("xero")]);
     const states: Record<string, any> = Object.fromEntries(stateRows.map((s) => [s.id, s]));
     // "Try again" on an invoice: forget that Xero refused these exact details, so it is sent again.
@@ -213,8 +239,15 @@ Deno.serve(async (req) => {
     }
   } catch (e) { runError = msg(e); }
 
+  // ---- part 2: payments come back every hour, or when someone presses "Check for payments now".
+  let pay: any = null, payError = "";
+  if (cfg.pay && (mode === "cron" || body.payments)) {
+    try { pay = await payments(await xeroToken(), false); } catch (e) { payError = msg(e); }
+  }
+
   const fresh = await getDoc("settings/xero-status").catch(() => status);
-  await putDoc("settings/xero-status", { ...fresh, runningSince: null, lastRun: started, lastMode: mode, lastCounts: done, lastError: runError }).catch(() => {});
+  await putDoc("settings/xero-status", { ...fresh, runningSince: null, lastRun: started, lastMode: mode, lastCounts: done, lastError: runError, ...(pay ? { payRun: started, payCounts: pay.counts, payProblems: pay.problems, payError: "" } : payError ? { payError } : {}) }).catch(() => {});
   if (runError) return reply(502, { error: runError, counts: done });
-  return reply(200, { ok: true, counts: done });
+  if (payError) return reply(502, { error: payError, counts: done });
+  return reply(200, { ok: true, counts: done, ...(pay ? { payments: pay.counts } : {}) });
 });

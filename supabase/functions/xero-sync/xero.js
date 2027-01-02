@@ -10,7 +10,7 @@
 //   * Cancelled in the portal (or deleted) → voided in Xero.
 //   * Account 200 Sales, No VAT, GBP, unless Settings say otherwise.
 
-export const XERO_DEFAULTS = { on: false, start: "2027-01-01", account: "200", tax: "NONE" };
+export const XERO_DEFAULTS = { on: false, start: "2027-01-01", account: "200", tax: "NONE", pay: false };
 export const MAX_PER_RUN = 40; // Xero allows 60 calls a minute; each invoice takes one or two
 
 const r2 = (n) => Math.round((+n || 0) * 100) / 100;
@@ -20,6 +20,7 @@ export function cfgOf(settings) {
   const x = (settings && settings.xero) || {};
   const c = { ...XERO_DEFAULTS, ...x };
   c.on = x.on === true;
+  c.pay = x.pay === true; // bring payments back (payments.js)
   if (!dateOk(c.start)) c.start = XERO_DEFAULTS.start;
   c.account = String(c.account || XERO_DEFAULTS.account).trim();
   c.tax = String(c.tax || XERO_DEFAULTS.tax).trim();
